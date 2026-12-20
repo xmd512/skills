@@ -2,6 +2,23 @@
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
   "name": "xavier-engineering",
   "description": "Agent skills from xavier.engineering: delivery loops, agent-ready sites, MCP gateways and AI spend governance.",
-  "owner": { "name": "xavier.engineering", "url": "https://xavier.engineering" },
-  "plugins": []
+  "owner": {
+    "name": "xavier.engineering",
+    "url": "https://xavier.engineering"
+  },
+  "plugins": [
+    {
+      "name": "agent-loops",
+      "source": "./plugins/agent-loops",
+      "description": "Ticket-to-production loop for coding agents: Staff TPM \u2192 Staff Engineer \u2192 Principal Reviewer \u2192 Staff QA Tester, with board automation, PR templates, parallel and cloud runners.",
+      "category": "workflow",
+      "keywords": [
+        "agents",
+        "atdd",
+        "kanban",
+        "ci",
+        "subagents"
+      ]
+    }
+  ]
 }

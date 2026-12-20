@@ -1,0 +1,46 @@
+# agent-loops
+
+A ticket-to-production delivery loop for coding agents. Point it at a project board and a repo, and it works tickets through four phases until nothing workable is left:
+
+1. **Staff TPM** sweeps the board for duplicate or conflicting work, then writes agent-ready tickets
+2. **Staff Engineer** builds from the ticket with ATDD and opens a PR
+3. **Principal Reviewer** reviews the diff, posts comments and fixes clear bugs
+4. **Staff QA Tester** tests the running change (Playwright, Claude in Chrome, the real CLI, real requests) and moves the card to Done
+
+Each phase starts fresh from a ticket or PR link and runs as its own subagent (`staff-tpm`, `staff-engineer`, `principal-reviewer`, `staff-qa-tester`). The ticket, the PR and the board are the only memory. Humans merge; CI moves cards to In Production after the production deploy.
+
+## Install
+```bash
+claude plugin marketplace add xmd512/skills
+claude plugin install agent-loops@xavier-engineering
+```
+
+## Use
+- "Set up agent-loops for this repo": connects your code host (GitHub, GitLab, Bitbucket, Azure DevOps) and planner (GitHub Projects, Jira, Linear, Trello, ClickUp, Monday, Asana), maps the board columns, writes `.agent-loops.json` and offers CI templates.
+- "Plan <new work> as tickets": the Staff TPM phase.
+- "Run agent-loops on <board URL> for <repo>": works tickets until none are workable.
+- Unattended:
+  ```bash
+  skills/agent-loops/scripts/agent-loop.sh --project 1 --owner acme --repo acme/web           # one ticket, a fresh session per phase
+  skills/agent-loops/scripts/agent-loop.sh --project 1 --owner acme --repo acme/web --parallel 3 # independent tickets in parallel worktrees
+  skills/agent-loops/scripts/agent-loop.sh --project 1 --owner acme --repo acme/web --cloud      # each ticket in a cloud session
+  ```
+
+## Example run (dry run against a real board)
+```text
+$ scripts/agent-loop.sh --project 1 --owner xmd512 --repo xmd512/xavier.engineering --dry-run
+Next ticket: https://github.com/xmd512/xavier.engineering/issues/7
+```
+
+## What's inside
+- `skills/agent-loops/SKILL.md`: the loop
+- `references/`: setup, QA playbook, templates (ticket, PR, blocked comment, QA report), run mode, parallelism and token efficiency, CLI vs MCP, one file per host and planner
+- `scripts/`: `next-ticket.mjs` (picks the next workable ticket or a parallel-safe batch; unit-tested) and `agent-loop.sh` (headless runner)
+- `templates/github-actions/`: Done → In Production on deploy, PR auto-label, PR auto-assign
+- `agents/`: the four phase subagents
+- `evals/`: `claude plugin eval` cases
+
+## Guard rails
+Never merges, deploys or force-pushes (the runner denies these at the tool level). Never invents facts, labels or prices; asks on the ticket instead. Never writes secrets to files.
+
+MIT · Built by [xavier.engineering](https://xavier.engineering)
