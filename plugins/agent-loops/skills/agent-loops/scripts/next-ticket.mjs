@@ -7,7 +7,7 @@
 //   node next-ticket.mjs board.json [--repo owner/name] [--parallel 3]
 //        [--config .agent-loops.json] [--exclude 12,14] [--json]
 
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export const DEFAULT_STATES = {
@@ -76,8 +76,8 @@ const overlaps = (a, b) => a.some((x) => b.some((y) => x.startsWith(y) || y.star
 
 /**
  * Normalise `gh project item-list --format json` (or an already-normal list).
- * gh keys field values by the lowercased field name, so a status field called
- * "Stage" arrives as `stage`.
+ * gh keys field values by the field name with its first letter lowercased
+ * ("Dev Status" arrives as `dev Status`), so the key is matched ignoring case.
  */
 export function normalise(exported, { statusField = "Status" } = {}) {
   const items = Array.isArray(exported) ? exported : (exported.items ?? []);
@@ -89,13 +89,16 @@ export function normalise(exported, { statusField = "Status" } = {}) {
     title: i.title ?? i.content?.title ?? "",
     url: i.url ?? i.content?.url ?? null,
     type: i.type ?? i.content?.type ?? "Issue",
-    status: i[key] ?? i.status ?? null,
+    status: i[Object.keys(i).find((k) => k.toLowerCase() === key)] ?? i.status ?? null,
     labels: i.labels ?? [],
     body: i.body ?? i.content?.body ?? "",
   }));
 }
 
 const keyOf = (repo, number) => `${repo ?? ""}#${number}`;
+
+/** GitHub owner and repo names ignore case. An item without a repo matches any. */
+const inRepo = (item, repo) => !repo || !item.repo || item.repo.toLowerCase() === repo.toLowerCase();
 
 /**
  * Board order is priority order. A ticket is workable when it's in Backlog, is
@@ -109,7 +112,7 @@ export function pickNext(items, { states = DEFAULT_STATES, skipLabels = ["epic"]
   const skipped = [];
   for (const item of items) {
     if (item.status !== states.backlog || item.type !== "Issue" || considered.has(item)) continue;
-    if (repo && item.repo && item.repo !== repo) continue;
+    if (!inRepo(item, repo)) continue;
     if (exclude.includes(item.number)) {
       skipped.push({ number: item.number, reason: "failed twice in earlier runs" });
       continue;
@@ -181,7 +184,8 @@ function readJson(path, what) {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// argv[1] keeps symlinks and import.meta.url resolves them.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const valueOf = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
   const flagsWithValues = new Set(["--repo", "--parallel", "--config", "--exclude"]);
@@ -209,7 +213,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   };
   const { batch, skipped } = pickBatch(items, n, opts);
   const next = batch[0] ?? null;
-  const backlog = items.filter((i) => i.status === opts.states.backlog && (!opts.repo || !i.repo || i.repo === opts.repo));
+  const backlog = items.filter((i) => i.status === opts.states.backlog && inRepo(i, opts.repo));
 
   if (args.includes("--json")) {
     const brief = (t) => ({ number: t.number, title: t.title, url: t.url, repo: t.repo });

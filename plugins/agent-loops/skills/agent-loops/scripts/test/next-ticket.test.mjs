@@ -88,7 +88,7 @@ test("a ticket without Touches only runs alone", () => {
 
 // ── review + QA fixes ─────────────────────────────────────────
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -188,4 +188,24 @@ test("Touches written with ./ or globs still overlap", () => {
   assert.deepEqual(touches("Touches: ./src/app/**, src/*.ts, docs/"), ["src/app", "src", "docs/"]);
   const items = normalise({ items: [item(1, "Backlog", { touch: "src/*.ts" }), item(2, "Backlog", { touch: "./src/a.ts" }), item(3, "Backlog", { touch: "**/*.md" }), item(4, "Backlog", { touch: "scripts" })] });
   assert.deepEqual(pickBatch(items, 4).batch.map((t) => t.number), [1, 4]);
+});
+
+test("CLI: runs when reached through a symlinked skill directory", () => {
+  const link = join(mkdtempSync(join(tmpdir(), "nt-link-")), "scripts");
+  symlinkSync(dirname(cli), link);
+  const r = spawnSync(process.execPath, [join(link, "next-ticket.mjs"), tmp("b.json", '{"items":[]}')], { encoding: "utf8" });
+  assert.equal(r.status, 3, r.stdout + r.stderr);
+  assert.match(r.stdout, /no Backlog tickets/i);
+});
+
+test("--repo matches whatever its letter case", () => {
+  const items = normalise({ items: [repoItem("acme/web", 1, "Backlog")] });
+  assert.equal(pickNext(items, { repo: "Acme/Web" }).next?.number, 1);
+  const board = tmp("b.json", JSON.stringify({ items: [repoItem("acme/web", 2, "Backlog", { inputs: "- [ ] x" })] }));
+  assert.doesNotMatch(run(board, "--repo", "Acme/Web").stdout, /no Backlog tickets/i);
+});
+
+test("a multi-word status field is read however gh cased its key", () => {
+  const raw = { items: [{ ...item(1, null), "dev Status": "Backlog" }] };
+  assert.equal(pickNext(normalise(raw, { statusField: "Dev Status" })).next?.number, 1);
 });
