@@ -39,8 +39,8 @@ Then three parts, in this order:
 3. **Summary table**, one row per area, with columns `Area | Status | Blocker | Should fix | Worth a look | Could not verify`. Status is `ok`, `findings`, `could not verify` or `not applicable`. Areas: Automated checker · Keyboard and focus order · Focus visible and not obscured · Target size · Motion and auto-play · Contrast in all states · Forms · Headings and landmarks · Alt text · Zoom and reflow · Dragging · Authentication.
 
 **Severity:**
-- **blocker**: someone cannot complete a core task: a control that cannot be reached or operated by keyboard, a keyboard trap, a form field with no accessible name, a login that cannot be completed without a puzzle or without pasting.
-- **should fix**: a WCAG 2.2 AA failure that makes a task harder but not impossible: weak focus indicator, small targets, low contrast in one state, errors shown by colour alone.
+- **blocker**: someone cannot complete a core task: a control that cannot be reached or operated by keyboard, a keyboard trap, a form field with no accessible name, a login whose only route is a puzzle or memory test, or one that blocks pasting and password managers with no other method.
+- **should fix**: a WCAG 2.2 Level A or AA failure that makes a task harder but not impossible: weak focus indicator, small targets, low contrast in one state, errors shown by colour alone.
 - **worth a look**: good practice beyond AA, a state you could only partly check, or a judgement call such as whether alt text says the right thing.
 
 ## Guard rails
