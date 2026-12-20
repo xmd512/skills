@@ -81,8 +81,10 @@ export const AI_CRAWLERS = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBo
   "PerplexityBot", "Perplexity-User", "Google-Extended", "Applebot", "Applebot-Extended", "Meta-ExternalAgent", "Amazonbot"] as const;
 
 // src/app/robots.ts
+// A named group replaces `*` for those bots: list every path `*` disallows (keep the existing ones) and use it in both.
+const PRIVATE: string[] = []; // e.g. ["/admin", "/api/"]
 export default function robots(): MetadataRoute.Robots {
-  return { rules: [{ userAgent: [...AI_CRAWLERS], allow: "/" }, { userAgent: "*", allow: "/" }], sitemap: `${site.url}/sitemap.xml` };
+  return { rules: [{ userAgent: [...AI_CRAWLERS], allow: "/", disallow: PRIVATE }, { userAgent: "*", allow: "/", disallow: PRIVATE }], sitemap: `${site.url}/sitemap.xml` };
 }
 // src/app/sitemap.ts — lastModified from a content date (bump it when copy changes), not new Date()
 export default function sitemap(): MetadataRoute.Sitemap {

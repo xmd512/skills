@@ -36,7 +36,7 @@ Make a site legible to AI agents: crawlers may fetch it, every page has a clean 
 
 **Report** as a checklist, one line per check: status (PASS / WARN / FAIL / NOT CHECKED), the URL it applies to, the evidence (what was actually found, quoted or counted), and the fix for anything not passing. End with `Score: earned/possible (percent)` and the top three fixes in priority order. Robots rules that block a critical crawler always come first.
 
-robots.txt subtleties to get right: a named `User-agent` group **replaces** the `*` group for that bot (so `User-agent: * / Allow: /` does not rescue a bot that has its own `Disallow: /`); consecutive `User-agent` lines share one rule set; an empty `Disallow:` allows everything; the longest matching rule wins, and Allow wins ties.
+robots.txt subtleties to get right: a named `User-agent` group **replaces** the `*` group for that bot (so `User-agent: * / Allow: /` does not rescue a bot that has its own `Disallow: /`); consecutive `User-agent` lines share one rule set; an empty `Disallow:` allows everything; the longest matching rule wins, and Allow wins ties. So when you add a named group, repeat the `*` group's `Disallow` lines in it, or those bots may crawl private paths.
 
 ## Fix mode (repo the user owns)
 

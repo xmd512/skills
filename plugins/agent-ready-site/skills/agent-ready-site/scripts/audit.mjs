@@ -110,7 +110,7 @@ export function checkRobots(r) {
   const blocked = critical.filter(([, a]) => a === "blocked").map(([b]) => b);
   const blockedOther = other.filter(([, a]) => a === "blocked").map(([b]) => b);
   const partial = [...critical, ...other].filter(([, a]) => a === "partial").map(([b]) => b);
-  const fix = "Remove the Disallow: / rules for these user-agents (named groups override User-agent: *), or give them an explicit group with Allow: /.";
+  const fix = "Remove the Disallow: / rules for these user-agents (named groups override User-agent: *), or give them an explicit group with Allow: / and repeat every Disallow from the * group except Disallow: / (a named group replaces *).";
   const parts = [];
   if (blocked.length) parts.push(`critical crawlers blocked: ${blocked.join(", ")}`);
   if (blockedOther.length) parts.push(`other AI crawlers blocked: ${blockedOther.join(", ")}`);
@@ -151,7 +151,7 @@ export function markdownTwinUrl(pageUrl, html) {
   for (const [tag] of stripCommentsAndCode(html).matchAll(/<link\b[^>]*>/gi)) {
     if (/type\s*=\s*["']?text\/markdown/i.test(tag) && /rel\s*=\s*["']?alternate/i.test(tag)) {
       const href = tag.match(/href\s*=\s*["']([^"']+)["']/i)?.[1];
-      if (href) return new URL(href, pageUrl).href;
+      if (href && URL.canParse(href, pageUrl)) return new URL(href, pageUrl).href;
     }
   }
   const u = new URL(pageUrl);
@@ -258,16 +258,37 @@ export function checkJsonLd(html) {
 // ---------------------------------------------------------------------------
 // indexability and server-rendered text
 
+// "none" means noindex, nofollow. Whole directives only, so max-image-preview:none doesn't count.
+const NOINDEX = /^(noindex|none)$/i;
+// "bot: a, b" scopes what follows to that bot. These directives also use a colon but name no bot.
+const BOT_PREFIX = /^(?!(?:max-snippet|max-image-preview|max-video-preview|unavailable_after)\s*:)([a-z][\w-]*)\s*:\s*/i;
+
+// "fail" for a noindex aimed at every bot or Googlebot; "warn" when it only follows another bot's directives,
+// because fetch joins repeated headers with commas and it may have been a separate header for every bot.
+function headerNoindex(value) {
+  let bot = null;
+  let verdict = "pass";
+  for (const part of value.split(",").map((v) => v.trim())) {
+    const prefix = part.match(BOT_PREFIX);
+    if (prefix) bot = prefix[1].toLowerCase();
+    if (!NOINDEX.test(part.slice(prefix?.[0].length ?? 0))) continue;
+    if (!bot || bot === "googlebot") return "fail";
+    if (!prefix) verdict = "warn";
+  }
+  return verdict;
+}
+
 export function checkNoindex(r) {
   const label = "No noindex on the page";
-  // "none" means noindex, nofollow. Match whole directives only, so max-image-preview:none doesn't count.
-  const blocksIndex = (value, directive) => value.split(",").some((v) => directive.test(v.trim()));
+  const blocksIndex = (value) => value.split(",").some((v) => NOINDEX.test(v.trim()));
   const metas = [...stripCommentsAndCode(r.body ?? "").matchAll(/<meta\b[^>]*>/gi)]
     .map(([t]) => t)
-    .filter((t) => /name\s*=\s*["']?(robots|googlebot)(?![\w-])/i.test(t) && blocksIndex(t.match(/content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s/>]+))/i)?.slice(1).find((v) => v !== undefined) ?? "", /^(noindex|none)$/i));
-  const hdr = blocksIndex(header(r, "x-robots-tag"), /^(?:googlebot\s*:\s*)?(noindex|none)$/i);
-  const found = [...metas, ...(hdr ? [`X-Robots-Tag: ${header(r, "x-robots-tag")}`] : [])];
-  return check("noindex", label, true, found.length ? "fail" : "pass", r.url, found.length ? `Found ${found.join(" and ")}` : "No noindex meta tag or X-Robots-Tag header", "Remove noindex from public pages (keep it only on private or duplicate URLs).");
+    .filter((t) => /name\s*=\s*["']?(robots|googlebot)(?![\w-])/i.test(t) && blocksIndex(t.match(/content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s/>]+))/i)?.slice(1).find((v) => v !== undefined) ?? ""));
+  const hdr = headerNoindex(header(r, "x-robots-tag"));
+  const found = [...metas, ...(hdr === "fail" ? [`X-Robots-Tag: ${header(r, "x-robots-tag")}`] : [])];
+  const unclear = hdr === "warn" ? `X-Robots-Tag: ${header(r, "x-robots-tag")} (the noindex follows another bot's prefix; sent as a separate header it would apply to every crawler)` : null;
+  const status = found.length ? "fail" : unclear ? "warn" : "pass";
+  return check("noindex", label, true, status, r.url, found.length ? `Found ${found.join(" and ")}` : (unclear ?? "No noindex meta tag or X-Robots-Tag header"), "Remove noindex from public pages (keep it only on private or duplicate URLs).");
 }
 
 export function checkVisibleText(html) {
@@ -329,10 +350,14 @@ export function checkMcp(init, tools) {
   if (rpc.error || !rpc.result) return check("mcp", label, false, "fail", url, `initialize returned an error: ${rpc.error?.message ?? "no result"}`, "Fix the MCP server's initialize handler.");
   const info = rpc.result.serverInfo ?? {};
   const list = tools ? parseRpc(tools.body) : null;
-  const names = list?.result?.tools?.map((t) => t.name) ?? null;
-  if (!names) return check("mcp", label, false, "warn", url, `initialize OK (${info.name ?? "unnamed"}), but tools/list failed`, "Make tools/list work without auth for public, read-only tools.");
+  const listed = list?.result?.tools;
+  if (!listed) return check("mcp", label, false, "warn", url, `initialize OK (${info.name ?? "unnamed"}), but tools/list failed`, "Make tools/list work without auth for public, read-only tools.");
+  // The audited server controls this body: don't assume its shape.
+  if (!Array.isArray(listed) || !listed.every((t) => typeof t?.name === "string"))
+    return check("mcp", label, false, "warn", url, `initialize OK (${info.name ?? "unnamed"}), but tools/list returned a malformed tool list`, "Return result.tools as an array of objects, each with a string name.");
+  const names = listed.map((t) => t.name);
   const count = list.result.nextCursor ? `at least ${names.length} tools (more pages)` : `${names.length} tools`;
-  const unsafe = list.result.tools.filter((t) => t.annotations?.readOnlyHint !== true || t.annotations?.destructiveHint === true).map((t) => t.name);
+  const unsafe = listed.filter((t) => t.annotations?.readOnlyHint !== true || t.annotations?.destructiveHint === true).map((t) => t.name);
   // The offenders go before the full list, so a long list can't truncate them out of the report.
   const evidence = [`${info.name ?? "server"} ${info.version ?? ""}`.trim(), ...(unsafe.length ? [`not declared read-only: ${unsafe.join(", ")}`] : []), `${count}: ${names.join(", ")}`].join("; ");
   return check("mcp", label, false, unsafe.length ? "warn" : "pass", url, evidence, "Set readOnlyHint: true and destructiveHint: false on public tools, or put tools that write behind auth.");

@@ -414,3 +414,44 @@ test("every crawler listed in crawlers.md is checked", () => {
     assert.ok([...CRITICAL_CRAWLERS, ...OTHER_CRAWLERS].includes(bot), bot);
   }
 });
+
+test("the robots fix keeps the * group's Disallow lines, so naming bots doesn't open private paths", () => {
+  const c = checkRobots(res("User-agent: GPTBot\nDisallow: /\n"));
+  assert.match(c.fix, /repeat every Disallow from the \* group/);
+
+  const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
+  const [aiGroup, starGroup] = read("references/nextjs.md").match(/rules: \[(\{[^}]*\}), (\{[^}]*\})\]/).slice(1);
+  for (const group of [aiGroup, starGroup]) assert.match(group, /disallow: PRIVATE/);
+
+  const example = read("references/checks.md").match(/```\n(\s*User-agent: GPTBot[\s\S]*?)```/)[1];
+  const groups = parseRobots(example.replace(/^ +/gm, "")).groups;
+  assert.equal(groups.length, 2);
+  assert.deepEqual(groups[0].rules, groups[1].rules);
+  assert.ok(groups[0].rules.some((r) => !r.allow));
+});
+
+test("a malformed tools/list warns instead of crashing the audit", () => {
+  for (const tools of [{}, [null], [{ name: 1 }], ["a"], "x"]) {
+    const c = checkMcp(INIT, toolList(tools));
+    assert.equal(c.status, "warn", JSON.stringify(tools));
+    assert.match(c.evidence, /malformed/, JSON.stringify(tools));
+  }
+});
+
+test("a malformed markdown alternate href falls back to the .md path", () => {
+  assert.equal(markdownTwinUrl("https://e.com/a", '<link rel="alternate" type="text/markdown" href="http://[">'), "https://e.com/a.md");
+});
+
+test("an X-Robots-Tag bot prefix covers the directives after it", () => {
+  const status = (v) => checkNoindex(res("<p>x</p>", { type: "text/html", headers: { "x-robots-tag": v } })).status;
+  // fetch joins repeated headers with commas, so this may also be a separate, global noindex: warn, don't pass.
+  assert.equal(status("bingbot: noarchive, noindex"), "warn");
+  assert.equal(status("bingbot: max-image-preview:large, none"), "warn");
+  assert.equal(status("bingbot: noindex, nofollow"), "pass");
+  assert.equal(status("bingbot: noarchive, nofollow"), "pass");
+  assert.equal(status("bingbot: noarchive, googlebot: noindex"), "fail");
+  assert.equal(status("googlebot: noarchive, noindex"), "fail");
+  assert.equal(status("max-image-preview:large, noindex"), "fail");
+  assert.equal(status("unavailable_after: Friday, 25-Jun-10 15:00:00 PST, noindex"), "fail");
+  assert.equal(status("noindex, bingbot: noarchive"), "fail");
+});

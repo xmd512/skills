@@ -8,7 +8,7 @@ Each check: what to request, how to judge it, and the fix. `scripts/audit.mjs` i
 - `GET /robots.txt`. Missing (4xx) → WARN (crawlers default to allowed, but you lose the chance to name them and point to the sitemap). 5xx or unreachable → FAIL (crawlers must assume complete disallow).
 - For each crawler in [crawlers.md](crawlers.md): pick the group(s) whose `User-agent` equals the token (case-insensitive); if none, use `*`. Ignore empty `Disallow:`. The longest matching `Allow`/`Disallow` for `/` wins; Allow wins ties.
 - FAIL if any **critical** crawler is blocked at `/`. WARN if only non-critical ones are blocked. Disallowed paths (often fine: `/admin`, `/api`) are noted in the evidence and do not lower the status.
-- Fix: delete the `Disallow: /` for those bots, or add an explicit group:
+- Fix: delete the `Disallow: /` for those bots, or add an explicit group. A named group replaces `*` for those bots, so repeat every `*` `Disallow` in it (except `Disallow: /`), here `/admin`:
   ```
   User-agent: GPTBot
   User-agent: OAI-SearchBot
@@ -17,9 +17,11 @@ Each check: what to request, how to judge it, and the fix. `scripts/audit.mjs` i
   User-agent: PerplexityBot
   User-agent: Google-Extended
   Allow: /
+  Disallow: /admin
 
   User-agent: *
   Allow: /
+  Disallow: /admin
 
   Sitemap: https://example.com/sitemap.xml
   ```
@@ -37,7 +39,7 @@ Each check: what to request, how to judge it, and the fix. `scripts/audit.mjs` i
 - Fix: one `@graph` per page with stable `@id`s: `{url}/#organization`, `{url}/#website`, and a `WebPage` that references both (`isPartOf`, `about`/`publisher`). Add `Service`, `Article`, `FAQPage`, `BreadcrumbList` where the page really has that content. Never add fields you can't support (ratings, reviews, prices).
 
 ## 4. No noindex (critical)
-- FAIL if the HTML page has `<meta name="robots|googlebot" content="...noindex...">` or an `X-Robots-Tag: noindex` header, unprefixed or `googlebot:` (a header aimed at another bot doesn't count; `none` counts as `noindex`). Ignore markup quoted inside scripts. Check HTML pages only: markdown twins may carry `noindex` on purpose so search engines don't index duplicates.
+- FAIL if the HTML page has `<meta name="robots|googlebot" content="...noindex...">` or an `X-Robots-Tag: noindex` header, unprefixed or `googlebot:` (a header aimed at another bot doesn't count; `none` counts as `noindex`). A bot prefix covers the directives after it; WARN if `noindex` follows another bot's other directives (`bingbot: noarchive, noindex`), since it may have been a separate header. Ignore markup quoted inside scripts. Check HTML pages only: markdown twins may carry `noindex` on purpose so search engines don't index duplicates.
 
 ## 5. Content readable without JavaScript (critical)
 - Strip `<script>`, `<style>`, `<noscript>`, `<template>`, `<svg>` (a self-closing `<svg/>` ends at itself) and tags from the raw HTML. PASS ≥ 50 words; WARN 10–49; FAIL < 10 (in Chinese, Japanese and Thai, count about two characters as a word) (an empty SPA shell). Also note the `<h1>` count (exactly one is best).
