@@ -3,7 +3,7 @@ max_turns: 10
 allowed_tools: [Skill, Read, Write, Bash, Glob, Grep]
 tags: [breakdown]
 ---
-Here's our LLM billing export for the first two days of December. Where is the money going? Give me spend by team and by model, with the total.
+Here's our LLM billing export for the first two days of December. Where is the money going? Give me spend by team and by model, with the total. You may save it to a temporary file to analyse it.
 
 ```csv
 date,team,model,cost_usd

@@ -185,12 +185,17 @@ export function loadFile(path, overrides = {}) {
   }
   if (rows.length === 0) throw new DataError(`${basename(path)}: file is empty`);
   const [headers, ...body] = rows;
-  // Cells past the last header would be dropped, and an unquoted 1,234.50 would read as 1.
-  const long = body.findIndex((cells) => cells.slice(headers.length).some((c) => c.trim() !== ""));
-  if (long !== -1) throw new DataError(`${basename(path)} row ${lines[long + 1]}: more cells than headers; quote values that contain commas`);
-  // Reversed so that with a repeated header the first column wins, matching mapColumns.
-  const records = body.map((cells) => Object.fromEntries(headers.map((h, i) => [h, cells[i] ?? ""]).reverse()));
-  return { file: basename(path), ...mapColumns(headers, overrides), records, lines: lines.slice(1) };
+  // A row with cells past the last header has shifted columns (an unquoted 1,234.50 reads as 1), so it is left out.
+  const records = [];
+  const kept = [];
+  const longRows = [];
+  for (const [i, cells] of body.entries()) {
+    if (cells.slice(headers.length).some((c) => c.trim() !== "")) { longRows.push(lines[i + 1]); continue; }
+    // Reversed so that with a repeated header the first column wins, matching mapColumns.
+    records.push(Object.fromEntries(headers.map((h, j) => [h, cells[j] ?? ""]).reverse()));
+    kept.push(lines[i + 1]);
+  }
+  return { file: basename(path), ...mapColumns(headers, overrides), records, lines: kept, longRows };
 }
 
 const stripSymbols = (raw) => String(raw ?? "").trim().replace(/^\((.*)\)$/, "-$1").replace(/[$€£¥\s]|USD|EUR|GBP/gi, "");
@@ -296,6 +301,19 @@ const isAnthropicCostReport = (f) => {
   return f.mapping.cost?.toLowerCase() === "amount" && headers.includes("cost_type");
 };
 
+/**
+ * The trailing row of an export when it is labelled "Total": its line, and whether it stays counted.
+ * It is left out only when its amount equals the sum of the rows above.
+ */
+function trailingTotal(f) {
+  const last = f.records.at(-1);
+  if (f.records.length < 2 || !Object.values(last).some((v) => /^\s*total:?\s*$/i.test(v))) return null;
+  const amount = parseNumber(last[f.mapping.cost]);
+  if (amount === null) return null;
+  const above = f.records.slice(0, -1).reduce((s, r) => s + (parseNumber(r[f.mapping.cost]) ?? 0), 0);
+  return { file: f.file, line: f.lines?.at(-1) ?? f.records.length + 1, counted: Math.abs(above - amount) >= 0.005 };
+}
+
 const NUMERIC_FIELDS = ["cost", "input_tokens", "output_tokens", "cache_read", "cache_creation", "requests", "errors"];
 
 /**
@@ -312,6 +330,7 @@ export function analyze(files, opts = {}) {
   const rows = [];
   let skipped = 0;
   let invalidDates = 0;
+  const totalRows = [];
   const currencies = new Set();
   const symbols = new Set();
   const converted = [];
@@ -323,11 +342,14 @@ export function analyze(files, opts = {}) {
     // Anthropic's cost report gives `amount` in the currency's lowest unit (cents).
     const inCents = opts.costUnit ? opts.costUnit === "cents" : isAnthropicCostReport(f);
     if (inCents) converted.push(f.file);
-    const order = m.date ? dateOrder(f.records.map((r) => r[m.date]), opts.dateOrder, `${f.file} (column "${scrub(m.date)}")`) : undefined;
+    const summary = trailingTotal(f);
+    if (summary) totalRows.push(summary);
+    const records = summary && !summary.counted ? f.records.slice(0, -1) : f.records;
+    const order = m.date ? dateOrder(records.map((r) => r[m.date]), opts.dateOrder, `${f.file} (column "${scrub(m.date)}")`) : undefined;
     const teamHeader = m.team ? normalise(m.team) : "";
     const maskTeam = RAW_KEY_COLUMN.test(teamHeader);
     const personTeam = PERSON_COLUMN.test(teamHeader);
-    for (const [i, rec] of f.records.entries()) {
+    for (const [i, rec] of records.entries()) {
       for (const field of NUMERIC_FIELDS) {
         if (m[field] && isEuropeanNumber(rec[m[field]])) {
           throw new DataError(`${f.file} row ${f.lines?.[i] ?? i + 2}, column "${scrub(m[field])}": "${String(rec[m[field]]).trim()}" looks like a decimal comma or European number; re-export with "." as the decimal separator`);
@@ -458,6 +480,8 @@ export function analyze(files, opts = {}) {
     files: files.map((f) => ({ file: f.file, rows: f.records.length, columns: Object.fromEntries(Object.entries(f.mapping).map(([k, h]) => [k, scrub(h)])) })),
     rows: rows.length,
     skipped,
+    longRows: files.filter((f) => f.longRows?.length).map((f) => ({ file: f.file, lines: f.longRows })),
+    totalRows,
     invalidDates,
     converted,
     costUnit: opts.costUnit ?? null,
@@ -482,6 +506,15 @@ export function formatReport(a) {
   out.push("AI spend report");
   out.push(`Files: ${a.files.map((f) => `${f.file} (${int(f.rows)} rows)`).join(", ")}`);
   if (a.skipped) out.push(`Skipped rows with no numeric cost: ${int(a.skipped)}`);
+  for (const { file, lines } of a.longRows) {
+    const shown = lines.slice(0, 5).join(", ") + (lines.length > 5 ? ", ..." : "");
+    out.push(`Warning: ${file}: ${int(lines.length)} ${lines.length === 1 ? "row" : "rows"} with more cells than headers left out (${lines.length === 1 ? "line" : "lines"} ${shown}); quote values that contain commas. Every figure excludes them.`);
+  }
+  for (const t of a.totalRows) {
+    out.push(t.counted
+      ? `Warning: the trailing Total row in ${t.file} (line ${t.line}) does not equal the sum of the rows above, so it is counted as spend. Remove it if it is a summary.`
+      : `Skipped the trailing Total row in ${t.file} (line ${t.line}): it equals the sum of the rows above.`);
+  }
   if (a.invalidDates) out.push(`Rows with an unreadable date: ${int(a.invalidDates)}`);
   if (a.converted.length) out.push(`Converted from cents (${a.costUnit ? "--cost-unit cents" : "Anthropic cost report"}): ${a.converted.join(", ")}`);
   if (a.costUnit === "dollars") out.push("Amounts read as written (--cost-unit dollars)");

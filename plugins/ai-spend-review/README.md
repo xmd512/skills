@@ -77,6 +77,8 @@ Columns not found
 - `evals/`: `claude plugin eval` cases (team and model totals, a missing team column, a governance policy)
 
 ## Guard rails
+Asks before writing pasted CSV to a temporary file. Rows with more cells than the header are left out with a warning, and a trailing `Total` row is skipped only when it equals the sum of the rows above.
+
 Read-only: never changes provider settings, keys or budgets, and never sends data anywhere. Never invents numbers, teams or savings. Doesn't name individuals or print secrets from the data (emails, key-like values, raw `api_key` columns are masked; `user` / `user_id` values are shown as `user #1`, `user #2`).
 
 MIT · Built by [xavier.engineering](https://xavier.engineering)

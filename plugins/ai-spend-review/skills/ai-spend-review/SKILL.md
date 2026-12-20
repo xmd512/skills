@@ -14,7 +14,7 @@ Turn LLM billing or usage exports into a spend report with evidence, then a shor
 
 ## 1. Locate the data (local only)
 - Use the CSV paths the user gives, or look for `*.csv` in the folder they name. Confirm which files to read if there are several.
-- If the CSV is pasted into the chat, write it to a temporary file (scratchpad or OS temp dir), analyse that file, then delete it. Keep the rows unchanged, except that API keys or secrets must be replaced with distinct placeholders before writing.
+- If the CSV is pasted into the chat, ask the user to confirm before writing it to a temporary file (scratchpad or OS temp dir), unless they have already said you may. Then analyse that file and delete it. If they decline, ask for a file path instead. Keep the rows unchanged, except that API keys or secrets must be replaced with distinct placeholders before writing.
 - Read locally. Never upload, send or paste the data into an external service. Don't ask for real billing data in examples; use the user's files only.
 - No export yet? Point to [references/providers.md](references/providers.md) for where each provider's export lives and which grouping (workspace, project, API key) gives team attribution.
 
@@ -31,6 +31,7 @@ node <skill-dir>/scripts/analyze.mjs <file.csv>... [--group team,model] [--json]
 - `--group team,model` adds a combined breakdown (dimensions: `team`, `model`, `use_case`, `day`).
 - `--top-tier` overrides the built-in pattern for top-tier models when the model list has moved on.
 - `--date-order` is needed when slash, dash or dot dates could be read either way (`01/11/2026`). Ask the user; don't pick one.
+- Relay the report's warnings. Rows with more cells than the header are left out. A trailing `Total` row is skipped only when it equals the sum of the rows above; otherwise it is counted, so ask whether it is a summary.
 - The script stops on decimal commas (`0,25`) and dot grouping (`1.234,56`). Ask for a re-export; don't rewrite the numbers.
 - If some rows state no currency and others do, the total is left unlabelled. Say so.
 - There is no bare `total` cost alias; if that column really is spend, pass `--map cost=total`.
