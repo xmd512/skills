@@ -10,7 +10,7 @@
     {
       "name": "agent-loops",
       "source": "./plugins/agent-loops",
-      "description": "Ticket-to-production loop for coding agents: Staff TPM \u2192 Staff Engineer \u2192 Principal Reviewer \u2192 Staff QA Tester, with board automation, PR templates, parallel and cloud runners.",
+      "description": "Ticket-to-production loop for coding agents: Staff TPM → Staff Engineer → Principal Reviewer → Staff QA Tester, with board automation, PR templates, parallel and cloud runners.",
       "category": "workflow",
       "keywords": [
         "agents",
@@ -18,6 +18,23 @@
         "kanban",
         "ci",
         "subagents"
+      ]
+    },
+    {
+      "name": "agent-ready-site",
+      "source": "./plugins/agent-ready-site",
+      "description": "Audit any website for AI agents and answer engines (llms.txt, markdown twins, JSON-LD, AI crawler robots rules, sitemap lastmod, noindex, server-rendered content, MCP) with a scored, evidence-backed checklist, and fix it in a repo you own, tests first.",
+      "category": "web",
+      "keywords": [
+        "aeo",
+        "geo",
+        "llms-txt",
+        "json-ld",
+        "robots-txt",
+        "ai-crawlers",
+        "mcp",
+        "nextjs",
+        "seo"
       ]
     }
   ]
