@@ -1,5 +1,5 @@
 ---
-name: mcp-gateway-design
+name: gateway-design
 description: Plan an MCP gateway and write it up as a design doc. Use whenever someone wants to design, plan or review an MCP gateway or MCP proxy; govern or restrict which MCP servers and tools AI assistants and agents may use; set up MCP authentication, OAuth, permissions, service accounts or audit logging; inventory or audit the MCP servers configured across a team or company (.mcp.json, claude_desktop_config.json, Cursor or VS Code mcp.json), including spotting secrets in those configs; write an MCP access policy or allow-list; or roll out MCP and AI tool access safely, including when asked to "just give everyone access to all MCP tools".
 license: MIT
 compatibility: Works in any agent that can read files. The inventory script needs Node 22+ and has no dependencies. Read-only; it never contacts MCP servers.
@@ -8,7 +8,7 @@ metadata:
   version: "0.1.0"
 ---
 
-# mcp-gateway-design
+# gateway-design
 
 An MCP gateway is a single, governed entry point through which AI assistants and agents reach company tools and data over the Model Context Protocol. It authenticates the user or agent, checks which tools and actions they may use, and records what happened, in one place instead of in every connector.
 
