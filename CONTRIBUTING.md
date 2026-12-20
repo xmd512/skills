@@ -75,6 +75,7 @@ These are rules, not advice. **auto** means the validator or CI rejects a violat
 | Plugin manifest | `plugins/<name>/.claude-plugin/plugin.json` | `name` equals the folder and the marketplace entry |
 | The skill | `plugins/<name>/skills/<name>/SKILL.md` | Frontmatter `name` equals its folder; `description` is at most 1024 characters and says what the skill does and *when* to use it |
 | References (optional) | `plugins/<name>/skills/<name>/references/*.md` | Long detail lives here so `SKILL.md` stays short |
+| Output style (optional for a new skill) | An `## Output style` section in `SKILL.md` and `skills/<name>/references/output-style.md` | Follow [docs/terminal-style.md](docs/terminal-style.md), then add the plugin to `STYLED` in `scripts/test/terminal-style.test.mjs` |
 | Scripts (optional) | `plugins/<name>/skills/<name>/scripts/` | Node 22, no dependencies, with tests in `scripts/test/*.test.mjs` |
 | At least three eval cases | `plugins/<name>/evals/<case>/` | One checks that the skill fires; the others check behaviour |
 | README | `plugins/<name>/README.md` | What it does, how to install it, an example run, its guard rails |

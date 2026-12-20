@@ -13,6 +13,7 @@
 | `compliance` is one plugin with seven skills | The reviews are used together and point at each other; one install, one version | Breaks the one-per-skill rule; its evals are grouped as `evals/<skill>/<case>/` and `scripts/test/compliance-plugin.test.mjs` checks each skill has its cases |
 | Spec-only frontmatter | Skills work in other agents and upload to claude.ai | Can't use Claude Code–only keys like `model`. One exception: `disable-model-invocation`, so a skill that writes or merges runs only when the user types it |
 | No npm dependencies | Nothing to audit or update | A small hand-written frontmatter reader |
+| One terminal output style, copied into each skill (`docs/terminal-style.md` is canonical; each skill has `references/output-style.md`) | Runs are recognisable and readable in a terminal; a plugin installed alone still has its templates | The templates are repeated per skill; `scripts/test/terminal-style.test.mjs` checks width, emoji placement, severity words and each character |
 | Evals not in CI | They cost model credits and need a credential | Regressions are caught when evals are run before a release |
 
 ## Contribution flow

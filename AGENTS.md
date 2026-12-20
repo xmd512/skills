@@ -14,6 +14,7 @@ A marketplace of agent skills in the open [Agent Skills](https://agentskills.io)
   - `README.md`: what it does, install, an example run
 - `scripts/validate.mjs`: spec and contribution-rule checks; `scripts/new-skill.mjs`: scaffold; tests in `scripts/test/`
 - `docs/ARCHITECTURE.md`: components and decisions
+- `docs/terminal-style.md`: how skills print in a terminal (card, progress, scoreboard, the characters); each skill's own copy is `references/output-style.md`
 - `CONTRIBUTING.md`: the rules, the skill checklist, naming, evals
 
 ## Commands

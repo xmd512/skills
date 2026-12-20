@@ -30,18 +30,28 @@ Open the report with this notice, before anything else:
 
 Then three parts, in this order:
 
-1. **Findings**, most severe first. Each finding has:
-   - **Severity and title:** `[blocker]`, `[should fix]` or `[worth a look]`, then a short title.
+1. **Findings**, grouped by area under a thin rule heading: areas with the most severe finding first, and most severe first inside an area. Each finding has:
+   - **Severity and title:** `🛑 blocker`, `⚠️ should fix` or `👀 worth a look` (the mark and the word, never the mark alone), then a short title.
    - **Where:** `path/to/file:line`, or the URL. When a finding compares two things, give both locations.
    - **Why it matters:** one line.
    - **Suggested fix:** the smallest change that closes it.
-2. **Could not verify**: everything that needs a dashboard, a vendor setting, a document or a person. One line each: what, and who or what can answer it. Typical here: real screen reader output, behaviour on real mobile devices and with voice control or switch access, contrast over images, video or gradients, caption and audio description quality, content that comes from a CMS or from users, third-party widgets and embeds.
-3. **Summary table**, one row per area, with columns `Area | Status | Blocker | Should fix | Worth a look | Could not verify`. Status is `ok`, `findings`, `could not verify` or `not applicable`. Areas: Automated checker · Keyboard and focus order · Focus visible and not obscured · Target size · Motion and auto-play · Contrast in all states · Forms · Headings and landmarks · Alt text · Zoom and reflow · Dragging · Authentication.
+2. **Could not verify**, headed `❓ could not verify`: everything that needs a dashboard, a vendor setting, a document or a person. One line each: what, and who or what can answer it. Typical here: real screen reader output, behaviour on real mobile devices and with voice control or switch access, contrast over images, video or gradients, caption and audio description quality, content that comes from a CMS or from users, third-party widgets and embeds.
+3. **Scoreboard**, one row per area, with a count for blocker, should fix, worth a look and could not verify, a small bar and a status; then a one-line verdict, at most three numbered next steps and one plain sentence that carries the whole result. Status is `ok`, `findings`, `could not verify` or `not applicable`. Areas: Automated checker · Keyboard and focus order · Focus visible and not obscured · Target size · Motion and auto-play · Contrast in all states · Forms · Headings and landmarks · Alt text · Zoom and reflow · Dragging · Authentication.
 
 **Severity:**
 - **blocker**: someone cannot complete a core task: a control that cannot be reached or operated by keyboard, a keyboard trap, a form field with no accessible name, a login whose only route is a puzzle or memory test, or one that blocks pasting and password managers with no other method.
 - **should fix**: a WCAG 2.2 Level A or AA failure that makes a task harder but not impossible: weak focus indicator, small targets, low contrast in one state, errors shown by colour alone.
 - **worth a look**: good practice beyond AA, a state you could only partly check, or a judgement call such as whether alt text says the right thing.
+
+## Output style
+
+Templates, Tally (this plugin's character) and its allowed lines: [references/output-style.md](references/output-style.md). Output is append-only text; everything drawn goes in a fenced code block and fits 72 columns.
+
+- **Start, once:** the title line, the header card (skill, character, target, read-only, the standing note) and Tally's greeting.
+- **Before each step:** one progress line, for example `[■■□□□] 2/5  Noting what the checker cannot judge`. No other chatter.
+- **Report:** severity marks with their words, the scoreboard, the verdict, next steps, the plain sentence, then the share card.
+- **Restraint:** Tally appears at most three times (start, first blocker, ending; a stamp replaces the last when there is nothing to fix). Styling never replaces or hides a required element, a bubble never holds a fact that is not in the report, and output is never padded.
+- **Plain output:** if the user asks for plain, quiet or json-like output, drop the card, Tally, the stamp, the share card, the progress lines and all emoji. If box characters will not render, use the ASCII marks in the reference.
 
 ## Guard rails
 - **Read-only by default.** Do not edit code, copy, policies or settings unless the user asks; if they do, show the change before making it. Suggested wording is a draft for a specialist to review, never final text.
