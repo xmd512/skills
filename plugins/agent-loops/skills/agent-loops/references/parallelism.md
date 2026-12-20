@@ -8,7 +8,7 @@ Parallel work is only a win when the pieces are independent. Coordination costs 
 | Independent tool calls (read 3 files, query the board and CI at once) | Send them **in one message**. Free parallelism. |
 | Broad read-only search or research ("where is X used", "what do the docs say") | A **subagent** (Explore or general-purpose) that returns only the conclusion. Keeps file dumps out of your context. |
 | Long command (full e2e suite, build, deploy wait) | Run it **in the background** and keep working; you're notified when it ends. Don't poll. |
-| Review or QA of ticket A while building ticket B | **Pipeline**: run the Reviewer/QA phase as a background session or subagent on A's PR while the Engineer starts B. |
+| Review or QA of ticket A while building ticket B | **Pipeline**: run the Reviewer/QA phase as a background session or subagent on A's PR, **in its own worktree**, while the Engineer starts B. |
 | Several workable tickets with disjoint `Touches:` and no dependencies between them | **Separate sessions in separate git worktrees**, one ticket each (below). Cap at 3–4: they share one rate limit and a human reviews every PR. |
 | Tiny tasks, shared files, or dependent tickets | **Sequential.** Parallel here causes merge conflicts and duplicated context. |
 
