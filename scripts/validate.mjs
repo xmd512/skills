@@ -22,8 +22,10 @@ const SPEC_KEYS = new Set(["name", "description", "license", "compatibility", "m
 const EXTENSION_KEYS = new Set(["disable-model-invocation"]);
 const EVAL_CASES_PER_SKILL = 3;
 const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
-// Not part of the published repo: VCS and install folders, saved eval results, machine-local config.
-const SKIP = new Set([".git", "node_modules", ".worktrees", "results", ".claude", ".mcp.json", ".DS_Store"]);
+// Not part of the published repo: VCS and install folders, machine-local config.
+const SKIP = new Set([".git", "node_modules", ".worktrees", ".claude", ".mcp.json", ".DS_Store"]);
+// Saved eval results (gitignored as **/evals/results/). Only there: a plugin or skill may be named "results".
+const isSavedResults = (dir, f) => f === "results" && basename(dir) === "evals";
 const MAX_SCAN_BYTES = 1_000_000;
 
 // Credential shapes that are specific enough not to match ordinary prose or code.
@@ -42,7 +44,7 @@ const rel = (root, path) => relative(root, path).split(sep).join("/") || ".";
 const isDir = (path) => existsSync(path) && statSync(path).isDirectory();
 const subdirs = (dir) => (isDir(dir) ? readdirSync(dir).filter((f) => isDir(join(dir, f))) : []);
 const files = (dir) => (isDir(dir) ? readdirSync(dir).filter((f) => !isDir(join(dir, f))) : []);
-const walk = (dir) => readdirSync(dir).flatMap((f) => (SKIP.has(f) ? [] : isDir(join(dir, f)) ? walk(join(dir, f)) : [join(dir, f)]));
+const walk = (dir) => readdirSync(dir).flatMap((f) => (SKIP.has(f) || isSavedResults(dir, f) ? [] : isDir(join(dir, f)) ? walk(join(dir, f)) : [join(dir, f)]));
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** Minimal frontmatter reader: `key: value` lines between the first two `---`. */
@@ -132,24 +134,36 @@ function evalCases(evalsDir) {
   return walk(evalsDir).filter((f) => basename(f) === "prompt.md").map(dirname);
 }
 
-function checkEvals(root, pluginDir, skills) {
+/** Missing graders in `cases`, and whether one of them checks that `skill` fires. */
+function checkCases(root, at, cases, skill) {
   const errors = [];
-  const at = `${rel(root, pluginDir)}/evals`;
-  const cases = evalCases(join(pluginDir, "evals"));
-  const needed = EVAL_CASES_PER_SKILL * Math.max(skills.length, 1);
-  if (cases.length < needed) errors.push(`${at}: ${plural(cases.length, "eval case")} found, need at least ${needed} (${EVAL_CASES_PER_SKILL} per skill). Add ${at}/<case>/prompt.md with graders in ${at}/<case>/graders/*.md`);
   const graders = [];
   for (const c of cases) {
     const own = files(join(c, "graders")).filter((f) => f.endsWith(".md"));
     if (!own.length) errors.push(`${rel(root, c)}: no grader. Add at least one ${rel(root, c)}/graders/<name>.md (type: llm, regex or tool_used)`);
     graders.push(...own.map((f) => readFileSync(join(c, "graders", f), "utf8")));
   }
-  const fires = graders.filter((g) => /^type:\s*tool_used\s*$/m.test(g) && /^tool:\s*Skill\s*$/m.test(g));
-  for (const skill of skills) {
-    if (skill.userInvokedOnly || fires.some((g) => g.includes(skill.name))) continue;
-    errors.push(`${at}: no eval case checks that skill "${skill.name}" fires. Add a grader with type: tool_used, tool: Skill and an input_match that names ${skill.name} (copy a graders/skill-used.md from another plugin)`);
-  }
+  const fires = graders.some((g) => /^type:\s*tool_used\s*$/m.test(g) && /^tool:\s*Skill\s*$/m.test(g) && g.includes(skill.name));
+  if (!skill.userInvokedOnly && !fires) errors.push(`${at}: no eval case checks that skill "${skill.name}" fires. Add a grader with type: tool_used, tool: Skill and an input_match that names ${skill.name} (copy a graders/skill-used.md from another plugin)`);
   return errors;
+}
+
+/**
+ * A plugin with one skill keeps its cases anywhere under `evals/`. A plugin that groups
+ * several keeps each skill's cases in `evals/<skill>/`, and each skill is counted on its own.
+ */
+function checkEvals(root, pluginDir, skills) {
+  const evals = `${rel(root, pluginDir)}/evals`;
+  const short = (at, found) => `${at}: ${plural(found, "eval case")} found, need at least ${EVAL_CASES_PER_SKILL}. Add ${at}/<case>/prompt.md with graders in ${at}/<case>/graders/*.md`;
+  if (skills.length <= 1) {
+    const cases = evalCases(join(pluginDir, "evals"));
+    return [...(cases.length < EVAL_CASES_PER_SKILL ? [short(evals, cases.length)] : []), ...(skills.length ? checkCases(root, evals, cases, skills[0]) : [])];
+  }
+  return skills.flatMap((skill) => {
+    const at = `${evals}/${skill.name}`;
+    const cases = evalCases(join(pluginDir, "evals", skill.name));
+    return [...(cases.length < EVAL_CASES_PER_SKILL ? [short(at, cases.length)] : []), ...checkCases(root, at, cases, skill)];
+  });
 }
 
 function checkPlugin(root, pluginDir) {

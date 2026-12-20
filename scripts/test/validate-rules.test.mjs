@@ -1,6 +1,6 @@
 // Contribution rules the validator enforces (CONTRIBUTING.md marks them "auto"),
 // and the wording of its messages: each one names the file and says what to do.
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -13,6 +13,14 @@ const CLI = join(dirname(fileURLToPath(import.meta.url)), "../validate.mjs");
 const FIRES = (skill) => `---\ntype: tool_used\ntool: Skill\ninput_match: '"skill"\\s*:\\s*"(?:[\\w-]+:)?${skill}"'\n---\n`;
 const BEHAVIOUR = "---\ntype: llm\n---\nPASS if it does the thing.\nFAIL otherwise.\n";
 
+const made = [];
+/** A temp folder outside the repo, removed when the file's tests finish. */
+function tmp() {
+  made.push(mkdtempSync(join(tmpdir(), "skills-rules-")));
+  return made.at(-1);
+}
+after(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+
 function write(root, path, text) {
   mkdirSync(dirname(join(root, path)), { recursive: true });
   writeFileSync(join(root, path), text);
@@ -20,7 +28,7 @@ function write(root, path, text) {
 
 /** A repo that meets every rule: one plugin, one skill, three eval cases, a tested script. */
 function repo() {
-  const root = mkdtempSync(join(tmpdir(), "skills-rules-"));
+  const root = tmp();
   write(root, ".claude-plugin/marketplace.json", JSON.stringify({ name: "mp", owner: { name: "o" }, plugins: [{ name: "demo", source: "./plugins/demo", description: "Demo" }] }));
   write(root, "package.json", JSON.stringify({ name: "x", private: true }));
   write(root, "README.md", "# demo marketplace\n");
@@ -52,15 +60,43 @@ test("each skill needs three eval cases; the message says how many were found an
   assert.ok(has(checkRules(root), "plugins/demo/evals", "2 eval cases", "at least 3", "prompt.md"));
 });
 
-test("a plugin with two skills needs six cases, counted in nested evals/<skill>/<case>/ folders too", () => {
+/** Turns the demo plugin into a grouped one: `demo` and `second`, with `counts` cases each in evals/<skill>/. */
+function grouped(counts) {
   const root = repo();
   write(root, "plugins/demo/skills/second/SKILL.md", "---\nname: second\ndescription: Another thing.\n---\n");
-  assert.ok(has(checkRules(root), "3 eval cases", "at least 6"));
-  for (const c of ["a", "b", "c"]) {
-    write(root, `plugins/demo/evals/second/${c}/prompt.md`, "Do the other thing.\n");
-    write(root, `plugins/demo/evals/second/${c}/graders/skill-used.md`, FIRES("second"));
+  rmSync(join(root, "plugins/demo/evals"), { recursive: true });
+  for (const [skill, n] of Object.entries(counts)) {
+    for (let i = 0; i < n; i += 1) {
+      write(root, `plugins/demo/evals/${skill}/case-${i}/prompt.md`, "Do the thing.\n");
+      write(root, `plugins/demo/evals/${skill}/case-${i}/graders/skill-used.md`, FIRES(skill));
+    }
   }
-  assert.deepEqual(checkRules(root), []);
+  return root;
+}
+
+test("a plugin with two skills keeps three cases for each in evals/<skill>/<case>/", () => {
+  assert.deepEqual(checkRules(grouped({ demo: 3, second: 3 })), []);
+});
+
+test("in a grouped plugin each skill is counted on its own: one skill's extra cases don't cover another's", () => {
+  const errors = checkRules(grouped({ demo: 5, second: 1 }));
+  assert.ok(has(errors, "plugins/demo/evals/second", "1 eval case found", "at least 3"));
+  assert.ok(!has(errors, "plugins/demo/evals/demo"));
+});
+
+test("in a grouped plugin the skill-fires case must be among the skill's own cases", () => {
+  const root = grouped({ demo: 3, second: 3 });
+  for (let i = 0; i < 3; i += 1) write(root, `plugins/demo/evals/second/case-${i}/graders/skill-used.md`, BEHAVIOUR);
+  write(root, "plugins/demo/evals/demo/case-0/graders/other-skill-used.md", FIRES("second"));
+  assert.ok(has(checkRules(root), "plugins/demo/evals/second", 'skill "second" fires'));
+});
+
+test("cases a grouped plugin keeps outside evals/<skill>/ count for no skill", () => {
+  const root = repo();
+  write(root, "plugins/demo/skills/second/SKILL.md", "---\nname: second\ndescription: Another thing.\n---\n");
+  const errors = checkRules(root);
+  assert.ok(has(errors, "plugins/demo/evals/demo", "0 eval cases", "at least 3"));
+  assert.ok(has(errors, "plugins/demo/evals/second", "0 eval cases", "at least 3"));
 });
 
 test("an eval case without a grader is reported with the folder to add one to", () => {
@@ -86,6 +122,19 @@ test("saved eval results are not counted as cases", () => {
   const root = repo();
   write(root, "plugins/demo/evals/results/run-1/prompt.md", "x");
   assert.deepEqual(checkRules(root), []);
+});
+
+test("only evals/results is skipped: a plugin or skill named results is checked like any other", () => {
+  const root = repo();
+  write(root, ".claude-plugin/marketplace.json", JSON.stringify({ name: "mp", owner: { name: "o" }, plugins: [{ name: "demo", source: "./plugins/demo", description: "Demo" }, { name: "results", source: "./plugins/results", description: "Results" }] }));
+  write(root, "plugins/results/.claude-plugin/plugin.json", JSON.stringify({ name: "results" }));
+  write(root, "plugins/results/README.md", "# results\n\nTODO(new-skill): say what it does\n");
+  write(root, "plugins/results/skills/results/SKILL.md", "---\nname: results\ndescription: x\nmodel: opus\n---\n\nexport TOKEN=" + "ghp_" + "a1B2".repeat(9) + "\n");
+  assert.ok(has(validateRepo(root), "plugins/results/skills/results/SKILL.md", '"model"'));
+  const errors = checkRules(root);
+  assert.ok(has(errors, "plugins/results/skills/results/SKILL.md:7", "GitHub token"));
+  assert.ok(has(errors, "plugins/results/evals", "0 eval cases"));
+  assert.deepEqual(findTodos(root), ["plugins/results/README.md:3"]);
 });
 
 // --- Scripts and dependencies ---------------------------------------------
@@ -188,7 +237,7 @@ test("messages use paths relative to the repo root, never the absolute path", ()
 });
 
 test("a missing marketplace file says to run from the repo root", () => {
-  const root = mkdtempSync(join(tmpdir(), "skills-rules-"));
+  const root = tmp();
   assert.ok(has(validateRepo(root), ".claude-plugin/marketplace.json", "repo root"));
 });
 
