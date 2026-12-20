@@ -44,7 +44,7 @@ PRs not stacked on each other can be reviewed in parallel (at most 3). One subag
 
 **Someone else's PR or a fork**: read the diff and comment only. Don't check it out, run its code, push or merge.
 
-1. Work in a worktree. Reuse the one that already has the branch (`git worktree list`); otherwise `git worktree add --detach <dir> origin/<head>` and push with `git push origin HEAD:<head>`. Clone if there is no local clone. Never switch or edit the user's checkout.
+1. Work in a worktree. Reuse the one that already has the branch (`git worktree list`); otherwise `git worktree add --detach <dir> origin/<head>` and push with `git push origin HEAD:<head>` (in zsh, brace a variable before a colon: `"${H}:refs/heads/<head>"`, not `"$H:refs/..."`, where `:r` is read as a modifier). Clone if there is no local clone. Never switch or edit the user's checkout.
 2. If behind its base, merge the base in. No rebase, no force-push. Resolve only mechanical conflicts (keep both sides of additive docs or lists); anything else → leave it for the user.
 3. **From inside the worktree**, run `code-review` with `medium --fix <number>`. No `--comment`: findings are fixed, then summed up once (step 7). `--fix` writes to whatever directory the review runs in, and a subagent starts in the session's checkout: for the session's repo give the subagent `isolation: "worktree"`; for another repo have it report the findings and fix them by absolute path in that worktree. Afterwards confirm the user's checkout is unchanged.
 4. For each fixed bug add a test that fails without the fix. Run the repo's own checks. Commit (say what each fix is for) and push. Threads someone else opened: reply `Fixed in <sha>` and resolve.
@@ -75,13 +75,14 @@ Write `gate.json` and run `node S gate gate.json` (exit 0 = may merge, 3 = may n
 
 `testsPassed` is `ci` only if a check that runs the tests passed on this commit. Otherwise run the repo's full test commands in the worktree and use `local` if they pass.
 
-If the gate passes:
+If the gate passes, merge. Clean up only after GitHub confirms the merge, chained on its success: an auto-merge or merge queue can exit 0 without having merged, and deleting the head branch of an unmerged PR closes the PR.
 
 ```sh
-gh pr merge N -R $REPO --merge --match-head-commit <sha>   # never --squash, --admin or a force
-gh pr edit <child> -R $REPO --base <default>               # every PR based on this branch, BEFORE deleting it
-git push origin --delete <head branch>
-git worktree remove <dir> && git branch -d <head branch>    # only worktrees you made; a branch checked out elsewhere stays: report it
+gh pr merge N -R $REPO --merge --match-head-commit <sha> &&   # never --squash, --admin or a force
+[ "$(gh pr view N -R $REPO --json state --jq .state)" = MERGED ] &&
+gh pr edit <child> -R $REPO --base <default> &&               # every PR based on this branch, BEFORE deleting it; no child, no line
+git push origin --delete <head branch> &&
+git worktree remove <dir> && git branch -d <head branch>      # only worktrees you made; a branch checked out elsewhere stays: report it
 ```
 
 Deleting a base branch first closes the PRs stacked on it. After retargeting, wait until the child's `mergeable` is known and its checks finish.
