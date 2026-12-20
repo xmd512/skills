@@ -154,7 +154,7 @@ log="$(mktemp)"
 
 phase() { # phase <role> <instructions>; output goes to the terminal and $log
   echo "── $1 ──"
-  claude "${common[@]}" "Use the agent-loops skill. You are the $1. $2 Board: GitHub Project $project (owner $owner). Repo: $repo. $guard" | tee "$log"
+  claude "${common[@]}" "Use the agent-loops skill. You are the $1. $2 Board: GitHub Project $project (owner $owner). Repo: $repo. $guard" | tee "$log" || echo "($1 exited with an error)" | tee -a "$log" >&2
 }
 last_pr_url() { grep -Eo "https://github.com/$repo/pull/[0-9]+" "$log" | tail -1; }
 
