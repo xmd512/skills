@@ -21,8 +21,8 @@
       ]
     },
     {
-      "name": "agent-ready-site",
-      "source": "./plugins/agent-ready-site",
+      "name": "agent-a11y",
+      "source": "./plugins/agent-a11y",
       "description": "Audit any website for AI agents and answer engines (llms.txt, markdown twins, JSON-LD, AI crawler robots rules, sitemap lastmod, noindex, server-rendered content, MCP) with a scored, evidence-backed checklist, and fix it in a repo you own, tests first.",
       "category": "web",
       "keywords": [

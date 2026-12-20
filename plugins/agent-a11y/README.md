@@ -1,4 +1,4 @@
-# agent-ready-site
+# agent-a11y
 
 Audits a website for AI agents and answer engines (ChatGPT, Claude, Perplexity, Google AI) and, in a repo you own, adds what's missing. Every finding comes with evidence: the URL that was checked and what was found there.
 
@@ -16,7 +16,7 @@ Audits a website for AI agents and answer engines (ChatGPT, Claude, Perplexity, 
 ## Install
 ```bash
 claude plugin marketplace add xmd512/skills
-claude plugin install agent-ready-site@xavier-engineering
+claude plugin install agent-a11y@xavier-engineering
 ```
 
 ## Use
@@ -25,14 +25,14 @@ claude plugin install agent-ready-site@xavier-engineering
 - "Make this Next.js app agent-ready" or "add llms.txt to my site" proposes the acceptance tests and the building blocks, then asks before editing.
 - Standalone script (Node 22+, no dependencies):
   ```bash
-  node skills/agent-ready-site/scripts/audit.mjs https://example.com          # human-readable checklist
-  node skills/agent-ready-site/scripts/audit.mjs https://example.com --json   # for CI; exit 1 if a critical check fails
+  node skills/agent-a11y/scripts/audit.mjs https://example.com          # human-readable checklist
+  node skills/agent-a11y/scripts/audit.mjs https://example.com --json   # for CI; exit 1 if a critical check fails
   ```
 
 ## Example run
 
 ```text
-$ node skills/agent-ready-site/scripts/audit.mjs https://xavier.engineering
+$ node skills/agent-a11y/scripts/audit.mjs https://xavier.engineering
 Agent-readiness audit: https://xavier.engineering/
 
 [PASS] robots.txt allows AI crawlers (critical)
@@ -67,7 +67,7 @@ Score: 14/14 (100%) · critical: all pass
 ```
 
 ## What's inside
-- `skills/agent-ready-site/SKILL.md`: the two modes, the check table and the guard rails
+- `skills/agent-a11y/SKILL.md`: the two modes, the check table and the guard rails
 - `references/checks.md`: the rule, scoring and fix for each check
 - `references/crawlers.md`: AI crawler tokens with vendor sources, and the training vs answers split
 - `references/nextjs.md`: the App Router recipe with acceptance tests; `references/other-frameworks.md`: the same blocks for other stacks

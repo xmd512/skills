@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 
 const VERSION = "0.1.0";
-const UA = `agent-ready-site-audit/${VERSION} (+https://github.com/xmd512/skills)`;
+const UA = `agent-a11y-audit/${VERSION} (+https://github.com/xmd512/skills)`;
 const TIMEOUT_MS = 15_000;
 
 // Blocking any of these fails the audit. See references/crawlers.md for sources.
@@ -462,7 +462,7 @@ async function request(url, { method = "GET", headers = {}, body } = {}) {
 async function probeMcp(endpoint) {
   const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
   const rpc = (id, method, params) => JSON.stringify({ jsonrpc: "2.0", ...(id ? { id } : {}), method, params });
-  const init = await get(endpoint, { method: "POST", headers, body: rpc(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "agent-ready-site-audit", version: VERSION } }) });
+  const init = await get(endpoint, { method: "POST", headers, body: rpc(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "agent-a11y-audit", version: VERSION } }) });
   if (!parseRpc(init.body)?.result) return [init, null];
   const session = init.headers["mcp-session-id"];
   const h = session ? { ...headers, "mcp-session-id": session, "mcp-protocol-version": "2025-06-18" } : headers;
