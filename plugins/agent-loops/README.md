@@ -3,11 +3,11 @@
 A ticket-to-production delivery loop for coding agents. Point it at a project board and a repo, and it works tickets through four phases until nothing workable is left:
 
 1. **Staff TPM** sweeps the board for duplicate or conflicting work, then writes agent-ready tickets
-2. **Staff Engineer** builds from the ticket with ATDD and opens a PR
-3. **Principal Reviewer** reviews the diff, posts comments and fixes clear bugs
+2. **Staff SWE** builds from the ticket with ATDD and opens a PR
+3. **Principal SWE (Reviewer)** reviews the diff, posts comments and fixes clear bugs
 4. **Staff QA Tester** tests the running change (Playwright, Claude in Chrome, the real CLI, real requests) and moves the card to Done
 
-Each phase starts fresh from a ticket or PR link and runs as its own subagent (`staff-tpm`, `staff-engineer`, `principal-reviewer`, `staff-qa-tester`). The ticket, the PR and the board are the only memory. Humans merge; CI moves cards to In Production after the production deploy.
+Each phase starts fresh from a ticket or PR link and runs as its own subagent (`staff-tpm`, `staff-swe`, `principal-swe`, `staff-qa-tester`). The ticket, the PR and the board are the only memory. Humans merge; CI moves cards to In Production after the production deploy.
 
 ## Install
 ```bash

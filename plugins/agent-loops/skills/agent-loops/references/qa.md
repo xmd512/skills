@@ -26,6 +26,6 @@ Goal: prove the change works **for a real user and a real agent**, or find out h
 11. **Security smoke.** Unauthenticated access, other users' IDs, secrets in responses or logs, open redirects.
 
 ## Outcomes
-- **Bug in scope:** write a failing test that reproduces it (e2e or unit), comment on the PR with the steps and evidence, and send it back to the Staff Engineer. The card stays In Progress.
+- **Bug in scope:** write a failing test that reproduces it (e2e or unit), comment on the PR with the steps and evidence, and send it back to the Staff SWE. The card stays In Progress.
 - **Out of scope:** open a new ticket from the template and link it.
 - **All pass:** post the QA report (see templates.md) and move the card to Done.

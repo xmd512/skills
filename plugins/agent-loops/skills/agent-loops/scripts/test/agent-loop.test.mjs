@@ -21,10 +21,10 @@ for (let i = 0; i < args.length; i++) {
   if (!a.startsWith("-")) prompt = a;
 }
 if (!prompt) { console.error("Error: Input must be provided"); process.exit(1); }
-const role = /You are the (Staff Engineer|Principal Reviewer|Staff QA Tester)/.exec(prompt)?.[1] ?? "cloud";
+const role = /You are the (Staff SWE|Principal SWE \\(Reviewer\\)|Staff QA Tester)/.exec(prompt)?.[1] ?? "cloud";
 if (process.env.PROMPT_LOG) require("fs").appendFileSync(process.env.PROMPT_LOG, prompt + "\\n");
-if (role === "Staff Engineer") console.log(process.env.ENGINEER_OUTPUT ?? "https://github.com/o/r/pull/2");
-if (role === "Principal Reviewer") { console.log("reviewed"); process.exit(Number(process.env.REVIEWER_EXIT ?? 0)); }
+if (role === "Staff SWE") console.log(process.env.ENGINEER_OUTPUT ?? "https://github.com/o/r/pull/2");
+if (role === "Principal SWE (Reviewer)") { console.log("reviewed"); process.exit(Number(process.env.REVIEWER_EXIT ?? 0)); }
 if (role === "Staff QA Tester") console.log(process.env.QA_OUTPUT ?? "QA PASSED");
 if (process.env.ALLOW_LOG) require("fs").appendFileSync(process.env.ALLOW_LOG, args[args.indexOf("--allowedTools") + 1] + "\\n");
 `;
@@ -64,7 +64,7 @@ test("a failed review can't be passed over by QA", () => {
 test("a BLOCKED engineer that mentions a PR doesn't send that PR to review", () => {
   const r = runTicket({ ENGINEER_OUTPUT: "BLOCKED: waiting for https://github.com/o/r/pull/9 to merge" });
   assert.equal(r.status, 4, r.stdout + r.stderr);
-  assert.doesNotMatch(r.stdout, /Principal Reviewer/);
+  assert.doesNotMatch(r.stdout, /Principal SWE \(Reviewer\)/);
 });
 
 test("the verdict is found even when something follows it", () => {
@@ -77,10 +77,10 @@ test("a sentence that only mentions QA PASSED isn't a pass", () => {
   assert.equal(r.status, 4, r.stdout + r.stderr);
 });
 
-test("only a PR URL on its own line counts as the Engineer's PR", () => {
+test("only a PR URL on its own line counts as the SWE's PR", () => {
   const r = runTicket({ ENGINEER_OUTPUT: "I stopped. See https://github.com/o/r/pull/9 for the earlier attempt." });
   assert.equal(r.status, 4, r.stdout + r.stderr);
-  assert.doesNotMatch(r.stdout, /Principal Reviewer/);
+  assert.doesNotMatch(r.stdout, /Principal SWE \(Reviewer\)/);
 });
 
 test("a first failure returns the card to Backlog, a second moves it to Blocked", () => {
@@ -118,7 +118,7 @@ test("a retry continues the ticket's open PR instead of opening another", () => 
   const r = runTicket({ OPEN_PR: "https://github.com/o/r/pull/7", ENGINEER_OUTPUT: "PR: [#7](https://github.com/o/r/pull/7)", PROMPT_LOG: log }, [], dir);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /Done with #1 → https:\/\/github\.com\/o\/r\/pull\/7/);
-  assert.match(readFileSync(log, "utf8"), /Staff Engineer.*Continue on https:\/\/github\.com\/o\/r\/pull\/7/);
+  assert.match(readFileSync(log, "utf8"), /Staff SWE.*Continue on https:\/\/github\.com\/o\/r\/pull\/7/);
 });
 
 function cloudDir() {
@@ -142,7 +142,7 @@ test("--cloud doesn't dispatch a card it can't claim", () => {
   assert.equal(existsSync(log), false);
 });
 
-test("the Engineer's PR is found when --repo differs in letter case", () => {
+test("the SWE's PR is found when --repo differs in letter case", () => {
   const r = runTicket({ ENGINEER_OUTPUT: "https://github.com/O/R/pull/2" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /Done with #1 → https:\/\/github\.com\/O\/R\/pull\/2/);
