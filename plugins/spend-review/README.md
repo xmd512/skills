@@ -72,7 +72,7 @@ Columns not found
 
 ## Example chat output
 
-An illustrative run, written by hand to show the format. The figures are those of the synthetic fixture in the example above (`multi-team.csv`), not a real bill. In a terminal the fenced parts are monospace and the rest is ordinary text. Ask for "plain" or "quiet" output to drop the card, Ledger, the progress lines and the emoji.
+An illustrative run, written by hand to show the format. The figures are those of the synthetic fixture in the example above (`multi-team.csv`), not a real bill. In a terminal the fenced parts are monospace and the rest is ordinary text. Ask for "plain" or "quiet" output to drop the card, the progress lines and the emoji.
 
 > Where is our AI spend going? Here's the export: multi-team.csv
 
@@ -80,17 +80,11 @@ An illustrative run, written by hand to show the format. The figures are those o
 
 ```text
 ╭────────────────────────────────────────────────────────────╮
-│ spend-review                            Ledger, Bookkeeper │
+│ spend-review                                  spend-review │
 │ target  multi-team.csv (11 rows)                           │
 │ mode    read-only: local files, nothing uploaded           │
 │ note    every figure comes from the data                   │
 ╰────────────────────────────────────────────────────────────╯
-
- .-===-.     ╭────────────────────────────────╮
- ( o o )     │ 11 rows. Counting all of them. │
- (  u  )     ╰────────────────────────────────╯
- |[$$$]|
-  U   U
 ```
 
 `[■□□□] 1/4  Locating the export files (multi-team.csv)`
@@ -149,14 +143,6 @@ errors        not run: needs errors
 Total: 146.63 USD · 2026-11-01 to 2026-11-03
 ```
 
-```text
- .-===-.     ╭────────────────────────────────────────╮
- ( o o )     │ 2 things to verify. Figures are exact. │
- (  u  )     │ To the cent, or not at all.            │
- |[$$$]|     ╰────────────────────────────────────────╯
-  U   U
-```
-
 2 likely-waste items to verify; 2 checks not run.
 
 Next steps
@@ -173,7 +159,7 @@ spend-review on multi-team.csv: total 146.63 USD over 2026-11-01 to 2026-11-03; 
 │ total   146.63 USD                                         │
 │ top     team platform 131.25 (89.5%)                       │
 │ checks  2 flagged · 0 nothing flagged · 2 not run          │
-│ figures from the export, unrounded · checked by Ledger     │
+│ figures from the export, unrounded                         │
 ╰────────────────────────────────────────────────────────────╯
 ```
 

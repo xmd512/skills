@@ -20,7 +20,7 @@ Install: `/plugin marketplace add xmd512/skills`, then `/plugin install pr-revie
 
 ## Example chat output
 
-An illustrative run, written by hand to show the format. The repository, pull requests and results are made up; this is not output from a real run. In a terminal the fenced parts are monospace and the rest is ordinary text. Ask for "plain" or "quiet" output to drop the card, Stamp, the progress lines and the emoji.
+An illustrative run, written by hand to show the format. The repository, pull requests and results are made up; this is not output from a real run. In a terminal the fenced parts are monospace and the rest is ordinary text. Ask for "plain" or "quiet" output to drop the card, the progress lines and the emoji.
 
 > /pr-review https://github.com/example/shop/pulls
 
@@ -28,17 +28,11 @@ An illustrative run, written by hand to show the format. The repository, pull re
 
 ```text
 ╭────────────────────────────────────────────────────────────╮
-│ /pr-review                                 Stamp, Reviewer │
+│ /pr-review                                       pr-review │
 │ target  example/shop · 3 open pull requests                │
 │ mode    merges what passes the gate                        │
 │ note    merging can deploy; the gate decides every merge   │
 ╰────────────────────────────────────────────────────────────╯
-
-  ,___,      ╭────────────────────────────────────╮
- (-o-o-)     │ 3 open. Order first, then reviews. │
- (  ~  )     ╰────────────────────────────────────╯
- /|[v]|\
-  d   b
 ```
 
 ```text
@@ -96,14 +90,6 @@ merged 1 · needs you 1 · failed 1
 Not verified: the deploy after #12 (no deploy status was readable).
 ```
 
-```text
-  ,___,      ╭───────────────────────────╮
- (-O-O-)     │ 1 merged. 1 waits on you. │
- (  ~  )     │ Read twice, merged once.  │
- /|[v]|\     ╰───────────────────────────╯
-  d   b
-```
-
 pr-review on example/shop: 1 merged, 1 needs you, 1 failed; not verified: the deploy after #12.
 
 ```text
@@ -112,6 +98,6 @@ pr-review on example/shop: 1 merged, 1 needs you, 1 failed; not verified: the de
 │ target  example/shop                                       │
 │ merged 1 · needs you 1 · failed 1                          │
 │ top     #14 waits on an answer about the guest cart        │
-│ gate: review, threads, checks, tests · checked by Stamp    │
+│ gate: review, threads, checks, tests                       │
 ╰────────────────────────────────────────────────────────────╯
 ```

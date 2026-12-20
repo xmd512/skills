@@ -2,18 +2,18 @@
 
 How `/pr-review` prints in a terminal chat. Output is append-only text: nothing is redrawn and nothing is coloured. Everything drawn goes in a fenced code block and fits 72 columns. Styling never replaces or hides a required element (the plan, each gate result, every question for the user, the final table and what was not verified), and output is never padded.
 
-This command merges pull requests, so **clarity beats charm**. Stamp appears only at the start and at the end, never between. Nothing that decides a merge is ever decorated.
+This command merges pull requests, so **clarity comes first**. Nothing that decides a merge is ever decorated.
 
 ## Order of a run
-1. Title line, header card and Stamp's greeting. Once.
+1. Title line and header card. Once.
 2. The merge plan, as a table. Then the confirmation question, if one is due.
 3. For each pull request: one line per phase, the gate block, and a question block when the user must decide.
 4. The final table and what was not verified.
-5. The ending: Stamp (or the stamp), the plain sentence, the share card.
+5. The ending: the plain sentence, the share card.
 
 ## Plain zones
 
-These are never styled: no emoji, no character, no bubble, no joke, nothing added before or after.
+These are never styled: no emoji, no card, no joke, nothing added before or after.
 - **Gate results** and **questions for the user** (see Gate and questions).
 - **Anything posted to GitHub**: the summary comment, replies, `Fixed in <sha>`. Write them as plain markdown, exactly as SKILL.md says.
 - **Commands and their output**, and the JSON written for the gate script.
@@ -25,21 +25,15 @@ The title line is free-flowing text, the only place the topic emoji is used:
 
 > 🔀 **pr-review**
 
-Then one fenced block: the card, a blank line, and Stamp with one greeting. The mode row says what this run may do: `merges what passes the gate`, `--no-merge: review and fix only` or `--dry-run: plan only`.
+Then the card, in one fenced block. The mode row says what this run may do: `merges what passes the gate`, `--no-merge: review and fix only` or `--dry-run: plan only`.
 
 ```text
 ╭────────────────────────────────────────────────────────────╮
-│ /pr-review                                 Stamp, Reviewer │
+│ /pr-review                                       pr-review │
 │ target  <owner>/<repo> · <n> open pull requests            │
 │ mode    merges what passes the gate                        │
 │ note    merging can deploy; the gate decides every merge   │
 ╰────────────────────────────────────────────────────────────╯
-
-  ,___,      ╭──────────────────────────────────────╮
- (-o-o-)     │ <n> open. Order first, then reviews. │
- (  ~  )     ╰──────────────────────────────────────╯
- /|[v]|\
-  d   b
 ```
 
 ## Merge plan
@@ -66,7 +60,7 @@ One line per phase of each pull request, on its own, in a code span or a one-lin
 
 ## Gate and questions
 
-The gate result is printed for every pull request that reaches the gate, as its own fenced block between two rules of `=`, in capitals, with the reason from the gate script. It is never inside a bubble, never beside Stamp, and no emoji is added to it.
+The gate result is printed for every pull request that reaches the gate, as its own fenced block between two rules of `=`, in capitals, with the reason from the gate script. It is never inside a card or a table, and no emoji is added to it.
 
 ```text
 ================================================================
@@ -110,57 +104,8 @@ Not verified: <what was not verified, or "nothing">
 
 After the final table, in this order:
 
-1. **Stamp**, in a fenced block: a reaction on the first bubble line and the sign-off on the second. Alert if anything failed or needs the user, steady otherwise. If every pull request in the plan merged, print the stamp instead (see Stamp).
-
-```text
-  ,___,      ╭──────────────────────────────╮
- (-O-O-)     │ <n> merged. <n> wait on you. │
- (  ~  )     │ Read twice, merged once.     │
- /|[v]|\     ╰──────────────────────────────╯
-  d   b
-```
-
-2. **One plain sentence** with the whole result: `pr-review on <owner>/<repo>: <n> merged, <n> need you, <n> failed; not verified: <what>.`
-3. **The share card** (see Share card).
-
-## Bubble lines
-
-Pick one line per moment so runs vary. Fill a slot only with a real value from this run.
-
-Greeting (start):
-- `<n> open. Order first, then reviews.`
-- `One pull request. I will read all of it.`
-- `Plan first. The gate decides the rest.`
-
-Ending with a question or a failure (alert):
-- `<n> merged. <n> wait on you.`
-- `#<n> needs your answer. See above.`
-- `<n> did not pass the gate.`
-
-Ending after --no-merge or --dry-run (steady):
-- `Reviewed <n>. Merging is yours.`
-- `The plan is above. Nothing was touched.`
-
-Sign-off (always the last bubble line, or the line under the stamp):
-- `Read twice, merged once.`
-
-Rare line (see Stamp):
-- `I read the whole diff. Someone has to.`
-
-Stamp has no mid-run moment in this skill.
-
-## Stamp
-
-When every pull request in the plan merged, print this instead of Stamp's end pose, with the real counts and today's date, then the sign-off as a plain line: `Stamp: "Read twice, merged once."`. Never print it after `--no-merge` or `--dry-run`, or when anything is still open.
-
-```text
- .-~-~-~-~-~-~-~-~-~-~-~-~-~.
- |        ALL MERGED        |
- | <n> of <n> pull requests |
- |every one passed the gate |
- |          <date>          |
- '-~-~-~-~-~-~-~-~-~-~-~-~-~'
-```
+1. **One plain sentence** with the whole result: `pr-review on <owner>/<repo>: <n> merged, <n> need you, <n> failed; not verified: <what>.` When every pull request in the plan merged, start it with `All <n> pull requests merged; every one passed the gate.` Never after `--no-merge` or `--dry-run`, or when anything is still open.
+2. **The share card** (see Share card).
 
 ## Share card
 
@@ -172,34 +117,13 @@ After the plain sentence, print this card for pasting into a chat or an issue. S
 │ target  <owner>/<repo>                                     │
 │ merged <n> · needs you <n> · failed <n>                    │
 │ top     <the first open question, or "nothing open">       │
-│ gate: review, threads, checks, tests · checked by Stamp    │
+│ gate: review, threads, checks, tests                       │
 ╰────────────────────────────────────────────────────────────╯
 ```
 
-## Stamp
-
-Stamp is this plugin's character: a reviewer in spectacles with a checklist. Title: Reviewer. Reads the whole diff, and will mention that it did. Plain ASCII, five lines, three expressions that differ only in the eyes:
-
-```text
-steady          alert           pleased
-  ,___,           ,___,           ,___,
- (-o-o-)         (-O-O-)         (-^-^-)
- (  ~  )         (  ~  )         (  ~  )
- /|[v]|\         /|[v]|\         /|[v]|\
-  d   b           d   b           d   b
-```
-
-- **steady**: the start, and an ending after --no-merge or --dry-run.
-- **alert**: an ending where something failed or waits on the user.
-- **pleased**: the rare line.
-- **Sign-off**, the same on every run: `Read twice, merged once.`
-- **Rare line**, at your discretion on roughly one run in ten, and never on a run where something failed, is blocked or waits on the user: `I read the whole diff. Someone has to.`
-
-Stamp appears at most three times in a run, and in this skill only twice: at the start and at the end. The speech bubble is a rounded box sized to its text, one or two lines, each at most 40 characters after the slots are filled. Fill slots (`<n>`, `<file>`) only with real values from this run (a file by its base name, so the line still fits); never invent a number. A bubble never holds a fact that is not also in the report. The wit belongs to Stamp: never at the user's expense, never about a real person's data, never making light of a blocker or a failure. If in doubt, leave the bubble out.
-
 ## Plain output and ASCII fallback
 
-- **The user asks for plain, quiet or json-like output:** print no card, no character, no stamp, no share card, no progress lines and no emoji. Keep every required element, as plain text.
+- **The user asks for plain, quiet or json-like output:** print no card, no share card, no progress lines and no emoji. Keep every required element, as plain text.
 - **Box characters will not render** (or the user asks for ASCII): keep the layout and swap the characters:
 
 | Styled | ASCII |

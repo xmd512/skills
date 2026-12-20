@@ -45,13 +45,13 @@ Then three parts, in this order:
 
 ## Output style
 
-Templates, Tally (this plugin's character) and its allowed lines: [references/output-style.md](references/output-style.md). Output is append-only text; everything drawn goes in a fenced code block and fits 72 columns.
+Templates for every element: [references/output-style.md](references/output-style.md). Output is append-only text; everything drawn goes in a fenced code block and fits 72 columns.
 
-- **Start, once:** the title line, the header card (skill, character, target, read-only, the standing note) and Tally's greeting.
+- **Start, once:** the title line, the header card (skill, plugin, target, read-only, the standing note).
 - **Before each step:** one progress line, for example `[■■□□□] 2/5  Collecting statements about AI`. No other chatter.
 - **Report:** severity marks with their words, the scoreboard, the verdict, next steps, the plain sentence, then the share card.
-- **Restraint:** Tally appears at most three times (start, first blocker, ending; a stamp replaces the last when there is nothing to fix). Styling never replaces or hides a required element, a bubble never holds a fact that is not in the report, and output is never padded.
-- **Plain output:** if the user asks for plain, quiet or json-like output, drop the card, Tally, the stamp, the share card, the progress lines and all emoji. If box characters will not render, use the ASCII marks in the reference.
+- **Restraint:** styling never replaces or hides a required element, and output is never padded. The first blocker may be announced once, in one plain line, before the report.
+- **Plain output:** if the user asks for plain, quiet or json-like output, drop the card, the share card, the progress lines and all emoji. If box characters will not render, use the ASCII marks in the reference.
 
 ## Guard rails
 - **Read-only by default.** Do not edit code, copy, policies or settings unless the user asks; if they do, show the change before making it. Suggested wording is a draft for a lawyer to review, never final text.

@@ -34,7 +34,7 @@ Next ticket: https://github.com/xmd512/xavier.engineering/issues/10
 
 ## Example chat output
 
-An illustrative run, written by hand to show the format. The board, tickets and pull requests are made up; this is not output from a real run. In a terminal the fenced parts are monospace and the rest is ordinary text. Ask for "plain" or "quiet" output to drop the card, Relay, the progress lines and the emoji.
+An illustrative run, written by hand to show the format. The board, tickets and pull requests are made up; this is not output from a real run. In a terminal the fenced parts are monospace and the rest is ordinary text. Ask for "plain" or "quiet" output to drop the card, the progress lines and the emoji.
 
 > Run agent-loops on the Web board for example/shop
 
@@ -42,17 +42,11 @@ An illustrative run, written by hand to show the format. The board, tickets and 
 
 ```text
 ╭────────────────────────────────────────────────────────────╮
-│ agent-loops                              Relay, Dispatcher │
+│ agent-loops                                    agent-loops │
 │ target  Web board · example/shop                           │
 │ mode    opens PRs and moves cards; never merges or deploys │
 │ note    the ticket, the PR and the board are the memory    │
 ╰────────────────────────────────────────────────────────────╯
-
-  _===_      ╭──────────────────────────╮
- ( o o ) |>  │ 2 ready. #42 goes first. │
- (  -  )/    ╰──────────────────────────╯
-  |:::|
-  ^   ^
 ```
 
 ```text
@@ -80,14 +74,6 @@ TPM ■───> SWE ■───> Reviewer □───> QA □───> Done
 #43 is Blocked: the ticket does not say which tax rate applies.
 
 ```text
-  _===_      ╭───────────────────────────────╮
- ( O O ) |>  │ #43 is Blocked. It needs you. │
- (  -  )/    ╰───────────────────────────────╯
-  |:::|
-  ^   ^
-```
-
-```text
 Ticket  Title                     Moved to     PR    Note
 ────────────────────────────────────────────────────────────────────────
 #42     Add CSV export to orders  Done         #57   QA report posted
@@ -95,14 +81,6 @@ Ticket  Title                     Moved to     PR    Note
 ────────────────────────────────────────────────────────────────────────
 Done 1 · Blocked 1 · In Progress 0 · PRs opened 1
 Stopped: nothing else is workable.
-```
-
-```text
-  _===_      ╭───────────────────────────╮
- ( O O ) |>  │ 1 to Done. #43 needs you. │
- (  -  )/    │ Next ticket, please.      │
-  |:::|      ╰───────────────────────────╯
-  ^   ^
 ```
 
 Next steps
@@ -117,7 +95,7 @@ agent-loops on the Web board for example/shop: 1 ticket to Done, 1 Blocked, 1 PR
 │ target  Web board · example/shop                           │
 │ Done 1 · Blocked 1 · PRs opened 1                          │
 │ top     #43 needs the tax rate                             │
-│ the loop never merges; that is yours · checked by Relay    │
+│ the loop never merges; that is yours                       │
 ╰────────────────────────────────────────────────────────────╯
 ```
 

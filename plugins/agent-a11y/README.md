@@ -68,7 +68,7 @@ Score: 14/14 (100%) · critical: all pass
 
 ## Example chat output
 
-An illustrative run, written by hand to show the format. The site and the results are made up; this is not output from a real audit. In a terminal the fenced parts are monospace and the rest is ordinary text. Ask for "plain" or "quiet" output to drop the card, Usher, the progress lines and the emoji.
+An illustrative run, written by hand to show the format. The site and the results are made up; this is not output from a real audit. In a terminal the fenced parts are monospace and the rest is ordinary text. Ask for "plain" or "quiet" output to drop the card, the progress lines and the emoji.
 
 > Is https://example.com ready for AI agents?
 
@@ -76,17 +76,11 @@ An illustrative run, written by hand to show the format. The site and the result
 
 ```text
 ╭────────────────────────────────────────────────────────────╮
-│ agent-a11y                           Usher, Front of house │
+│ agent-a11y                                      agent-a11y │
 │ target  https://example.com/                               │
 │ mode    audit, read-only: GET requests only                │
 │ note    every finding carries its URL and its evidence     │
 ╰────────────────────────────────────────────────────────────╯
-
-   _*_       ╭───────────────────────────────────╮
- ( o o )     │ As an agent sees it: example.com. │
- (  w  )_|>  ╰───────────────────────────────────╯
-  |   |
-  "   "
 ```
 
 `[□□□□□□□□□] 0/9  Running all nine checks at once on https://example.com/`
@@ -107,14 +101,6 @@ An illustrative run, written by hand to show the format. The site and the result
 ```
 
 ```text
-   _*_       ╭────────────────────────────────────────╮
- ( O O )     │ /llms.txt answers with HTML, not text. │
- (  w  )_|>  ╰────────────────────────────────────────╯
-  |   |
-  "   "
-```
-
-```text
 #  Check                                  Critical  Status
 ────────────────────────────────────────────────────────────────
 1  robots.txt allows AI crawlers          yes       PASS
@@ -129,14 +115,6 @@ An illustrative run, written by hand to show the format. The site and the result
 ────────────────────────────────────────────────────────────────
 Score: 7.5/13 (58%) · critical: 1 failing
 [█████░░░░░]
-```
-
-```text
-   _*_       ╭──────────────────────────────────────╮
- ( O O )     │ 1 critical check fails. Start there. │
- (  w  )_|>  │ This way, please.                    │
-  |   |      ╰──────────────────────────────────────╯
-  "   "
 ```
 
 Top three fixes
@@ -154,7 +132,7 @@ agent-a11y on https://example.com/: 3 pass, 2 warn, 3 fail, 0 not checked; score
 │ score   7.5/13 (58%)                                       │
 │         critical: 1 failing                                │
 │ top     serve /llms.txt as text, not the catch-all page    │
-│ agent-readiness audit · checked by Usher                   │
+│ agent-readiness audit                                      │
 ╰────────────────────────────────────────────────────────────╯
 ```
 
