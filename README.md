@@ -15,7 +15,7 @@ Or inside a session: `/plugin marketplace add xmd512/skills`, then `/plugin` to 
 
 | Skill | What it does |
 | --- | --- |
-| _Coming soon_ | See the [roadmap](https://github.com/xmd512/xavier.engineering/issues/26) |
+| [agent-loops](plugins/agent-loops) | Point it at a board and a repo; it works tickets through Staff TPM → Staff Engineer → Principal Reviewer → Staff QA Tester, in parallel where safe |
 
 ## Principles
 - **Read-only by default.** A skill that writes to or sends data to an outside system asks first and says exactly what it will do.

@@ -1,0 +1,10 @@
+# Copy to .github/labeler.yml. Keys must be labels that already exist in the repo.
+documentation:
+  - changed-files:
+      - any-glob-to-any-file: ["docs/**", "**/*.md"]
+infra:
+  - changed-files:
+      - any-glob-to-any-file: [".github/**", "scripts/**", "vercel.*", "Dockerfile"]
+test:
+  - changed-files:
+      - any-glob-to-any-file: ["e2e/**", "**/*.test.*", "**/*.spec.*"]

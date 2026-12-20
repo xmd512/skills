@@ -1,0 +1,35 @@
+# Moves Project cards from "Done" to "In Production" when Vercel finishes a
+# successful Production deployment. Vercel posts `deployment_status` events.
+# Copy in-production.mjs to .github/agent-loops/. Set repo variables PROJECT_ID,
+# STATUS_FIELD_ID, IN_PRODUCTION_OPTION_ID. Needs the PROJECT_TOKEN secret
+# (the default GITHUB_TOKEN can't edit user-owned Projects).
+name: Project · In Production
+on:
+  deployment_status:
+permissions:
+  contents: read
+  deployments: read
+  pull-requests: read
+  issues: read
+# No concurrency group: GitHub cancels a queued run when another queues behind
+# it, which would drop that deploy's cards. Each run computes its own range
+# and the move is idempotent, so parallel runs are safe.
+jobs:
+  move-cards:
+    if: github.event.deployment_status.state == 'success' && (github.event.deployment_status.environment == 'Production' || startsWith(github.event.deployment_status.environment, 'Production – '))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/agent-loops
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node .github/agent-loops/in-production.mjs
+        env:
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          PROJECT_ID: ${{ vars.PROJECT_ID }}          # PVT_… from `gh project view <n> --owner <o> --format json --jq .id`
+          STATUS_FIELD_ID: ${{ vars.STATUS_FIELD_ID }}  # from `gh project field-list`
+          IN_PRODUCTION_OPTION_ID: ${{ vars.IN_PRODUCTION_OPTION_ID }}
+          STATUS_FIELD_NAME: ${{ vars.STATUS_FIELD_NAME || 'Status' }}   # your board's status field
+          DONE_STATUS: ${{ vars.DONE_STATUS || 'Done' }}               # your board's done column
