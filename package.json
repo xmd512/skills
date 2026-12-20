@@ -6,7 +6,8 @@
   "scripts": {
     "test": "node --test scripts/test/*.test.mjs plugins/*/skills/*/scripts/test/*.test.mjs drafts/*/skills/*/scripts/test/*.test.mjs",
     "validate": "node scripts/validate.mjs",
-    "check": "npm test && npm run validate"
+    "check": "npm test && npm run validate",
+    "new": "node scripts/new-skill.mjs"
   },
   "engines": { "node": ">=22" }
 }

@@ -27,3 +27,8 @@ Node 22 (scripts only, no dependencies). Claude Code ≥ 2.1.269 for `claude plu
 ## Avoid
 - Claude Code–only frontmatter keys (they break portability)
 - Marketing in `SKILL.md`. The one "built by xavier.engineering" link belongs in the README.
+
+## Contributing
+- The numbered contribution rules in `CONTRIBUTING.md` are binding for agents too; follow them and the checklist in `.github/pull_request_template.md`. `AGENTS.md` is the short orientation for agents that don't read this file.
+- `npm run new -- <skill-name>` (`scripts/new-skill.mjs`) scaffolds a skill and registers it in the marketplace and the README table. Replace every `TODO(new-skill)`; CI runs `node scripts/validate.mjs --no-todo`.
+- `scripts/validate.mjs` also enforces the rules marked *auto* in `CONTRIBUTING.md`. A skill with `disable-model-invocation: true` is exempt from the skill-fires eval case.

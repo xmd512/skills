@@ -14,6 +14,8 @@ jobs:
         with:
           node-version: 22
       - run: npm run check
+      - name: No scaffold placeholders left
+        run: node scripts/validate.mjs --no-todo
       - name: Claude Code manifest checks
         if: hashFiles('plugins/**/.claude-plugin/plugin.json') != ''
         run: npx -y @anthropic-ai/claude-code plugin validate --strict .
