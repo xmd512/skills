@@ -41,6 +41,6 @@ Next ticket: https://github.com/xmd512/xavier.engineering/issues/10
 - `evals/`: `claude plugin eval` cases
 
 ## Guard rails
-Never merges, deploys or force-pushes (the runner denies these at the tool level). Never invents facts, labels or prices; asks on the ticket instead. Never writes secrets to files.
+Never merges, deploys or force-pushes (the runner denies these at the tool level); merging is yours, by hand or by running `/review`. Never invents facts, labels or prices; asks on the ticket instead. Never writes secrets to files.
 
 MIT · Built by [xavier.engineering](https://xavier.engineering)

@@ -8,6 +8,9 @@ import { fileURLToPath } from "node:url";
 
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SPEC_KEYS = new Set(["name", "description", "license", "compatibility", "metadata", "allowed-tools"]);
+// Claude Code extension, allowed so a skill that merges or deletes can require the user to type it.
+// Other agents ignore keys they don't know.
+const EXTENSION_KEYS = new Set(["disable-model-invocation"]);
 
 /** Minimal frontmatter reader: `key: value` lines between the first two `---`. */
 export function frontmatter(text) {
@@ -39,7 +42,7 @@ export function checkSkill(file) {
   }
   if (!fm.description) errors.push(`${file}: description is required`);
   else if (fm.description.length > 1024) errors.push(`${file}: description is ${fm.description.length} chars (max 1024)`);
-  for (const key of Object.keys(fm)) if (!SPEC_KEYS.has(key)) errors.push(`${file}: "${key}" is not an Agent Skills spec key (allowed: ${[...SPEC_KEYS].join(", ")})`);
+  for (const key of Object.keys(fm)) if (!SPEC_KEYS.has(key) && !EXTENSION_KEYS.has(key)) errors.push(`${file}: "${key}" is not an Agent Skills spec key (allowed: ${[...SPEC_KEYS].join(", ")})`);
   if (fm.compatibility && fm.compatibility.length > 500) errors.push(`${file}: compatibility is over 500 chars`);
   return errors;
 }
