@@ -46,10 +46,11 @@ PRs not stacked on each other can be reviewed in parallel (at most 3). One subag
 
 1. Work in a worktree. Reuse the one that already has the branch (`git worktree list`); otherwise `git worktree add --detach <dir> origin/<head>` and push with `git push origin HEAD:<head>`. Clone if there is no local clone. Never switch or edit the user's checkout.
 2. If behind its base, merge the base in. No rebase, no force-push. Resolve only mechanical conflicts (keep both sides of additive docs or lists); anything else → leave it for the user.
-3. **From inside the worktree**, run `code-review` with `medium --fix <number>`. No `--comment`: your own findings are fixed, not posted. `--fix` writes to whatever directory the review runs in, and a subagent starts in the session's checkout: for the session's repo give the subagent `isolation: "worktree"`; for another repo have it report the findings and fix them by absolute path in that worktree. Afterwards confirm the user's checkout is unchanged.
+3. **From inside the worktree**, run `code-review` with `medium --fix <number>`. No `--comment`: findings are fixed, then summed up once (step 7). `--fix` writes to whatever directory the review runs in, and a subagent starts in the session's checkout: for the session's repo give the subagent `isolation: "worktree"`; for another repo have it report the findings and fix them by absolute path in that worktree. Afterwards confirm the user's checkout is unchanged.
 4. For each fixed bug add a test that fails without the fix. Run the repo's own checks. Commit (say what each fix is for) and push. Threads someone else opened: reply `Fixed in <sha>` and resolve.
 5. A nit you won't fix goes in the report. A finding that needs the user's judgement (product, security trade-off, scope): don't guess. Ask it (see Tell the user) and count it in `importantFindings` until they answer, so the PR can't merge.
 6. Repeat from step 3 until a round finds nothing important, at most 2 full rounds. If round 2 still finds something important, fix it with tests, then have a reviewer check **only those fixes**; if that check is clean it counts as the last round. List remaining nits in the report instead of chasing them. Record the head sha the last round or check covered.
+7. Post **one** comment on the PR: what was fixed (one line each, with the sha), what wasn't and why, and any question for the user, tagging them. Update that comment on a later run instead of adding another.
 
 ## 4. Merge, one at a time, in plan order
 
@@ -101,7 +102,7 @@ Bursts of comments, replies, issues and merges can get content creation blocked 
 
 Do this when a PR needs their decision, a run stops early, and when it finishes. Don't wait to be asked.
 
-- On each PR that needs them: one comment that tags `@<login>` with the exact question and what happens after they answer. Also assign them (`gh pr edit N --add-assignee <login>`). Never tag anyone else.
+- On each PR that needs them: the summary comment tags `@<login>` with the exact question and what happens after they answer. Also assign them (`gh pr edit N --add-assignee <login>`). Never tag anyone else.
 - GitHub doesn't notify people about their own account's activity, and this run usually posts as the user. So also send a push or desktop notification if the harness has one, and ask the question in the session.
 - One notification per event, short, naming the PR and what is needed.
 
