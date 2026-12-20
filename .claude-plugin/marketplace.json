@@ -52,6 +52,23 @@
         "audit-logging",
         "least-privilege"
       ]
+    },
+    {
+      "name": "ai-spend-review",
+      "source": "./plugins/ai-spend-review",
+      "description": "Reads LLM billing and usage CSV exports locally, reports spend by team, model, use case and day, flags likely waste (oversized model tiers, no prompt caching, runaway jobs, errors) and drafts an AI spend governance policy.",
+      "category": "finance",
+      "keywords": [
+        "ai-spend",
+        "llm-costs",
+        "finops",
+        "governance",
+        "anthropic",
+        "openai",
+        "bedrock",
+        "billing",
+        "csv"
+      ]
     }
   ]
 }
