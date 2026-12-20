@@ -54,3 +54,13 @@ test("the one Claude Code extension key is allowed, other unknown keys are not",
   assert.deepEqual(validateRepo(repo("---\nname: demo\ndescription: x\ndisable-model-invocation: true\n---\n")), []);
   assert.ok(validateRepo(repo("---\nname: demo\ndescription: x\nmodel: big\n---\n")).some((e) => e.includes('"model"')));
 });
+
+test("a plugin may ship several skills; each one is checked against its own folder", () => {
+  const root = repo("---\nname: demo\ndescription: x\n---\n");
+  mkdirSync(join(root, "plugins/demo/skills/second"), { recursive: true });
+  writeFileSync(join(root, "plugins/demo/skills/second/SKILL.md"), "---\nname: second\ndescription: y\n---\n");
+  assert.deepEqual(validateRepo(root), []);
+  mkdirSync(join(root, "plugins/demo/skills/third"), { recursive: true });
+  writeFileSync(join(root, "plugins/demo/skills/third/SKILL.md"), "---\nname: other\ndescription: z\n---\n");
+  assert.ok(validateRepo(root).some((e) => e.includes('must match its folder "third"')));
+});
