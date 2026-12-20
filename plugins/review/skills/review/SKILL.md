@@ -29,7 +29,11 @@ node S order prs.json --default <default branch> [--only <numbers>]
 
 The script orders stacks and written dependencies and reports shared files. Then check for dependencies it can't see (a PR documenting or calling code that only another PR adds) and re-run with `--prefer <ordered numbers>`.
 
-Show the plan: order, blocked PRs with reasons, expected conflicts, PRs added because others are stacked on them, and whether merging deploys anything.
+A PR that adds or fixes CI goes first, so later PRs are tested by it.
+
+For each PR, check the issues it closes (`gh pr view N --json closingIssuesReferences`, and `Closes #n` in the body, which counts once a stacked PR is retargeted). If one is blocked or still waits on the user's input, don't merge until the PR says `Part of #n` or the user agrees.
+
+Show the plan: order, issues each merge closes, blocked PRs with reasons, expected conflicts, PRs added because others are stacked on them, and whether merging deploys anything.
 
 - `needsConfirm` (no URL was given): **stop and ask** before any review, push or merge.
 - `dryRun`: stop here.
@@ -40,9 +44,9 @@ PRs not stacked on each other can be reviewed in parallel (at most 3). One subag
 
 **Someone else's PR or a fork**: read the diff and comment only. Don't check it out, run its code, push or merge.
 
-1. `git worktree add <dir> <head branch>` in a local clone (clone if there is none). Never switch or edit the user's checkout.
+1. Work in a worktree. Reuse the one that already has the branch (`git worktree list`); otherwise `git worktree add --detach <dir> origin/<head>` and push with `git push origin HEAD:<head>`. Clone if there is no local clone. Never switch or edit the user's checkout.
 2. If behind its base, merge the base in. No rebase, no force-push. Resolve only mechanical conflicts (keep both sides of additive docs or lists); anything else → leave it for the user.
-3. **From inside the worktree**, run `code-review` with `medium --fix --comment <number>`.
+3. **From inside the worktree**, run `code-review` with `medium --fix --comment <number>`. `--fix` writes to whatever directory the review runs in, and a subagent starts in the session's checkout: for the session's repo give the subagent `isolation: "worktree"`; for another repo review with `--comment` only and fix by absolute path in its worktree. Afterwards confirm the user's checkout is unchanged.
 4. For each fixed bug add a test that fails without the fix. Run the repo's own checks. Commit, push, reply `Fixed in <sha>` and resolve that thread.
 5. A nit you won't fix: say why and resolve. A finding that needs the user's judgement (product, security trade-off, scope): leave the thread **open** with the exact question.
 6. Repeat from step 3 until a round finds nothing important, at most 3 rounds. Record the head sha that round reviewed.
@@ -76,7 +80,7 @@ If the gate passes:
 gh pr merge N -R $REPO --merge --match-head-commit <sha>   # never --squash, --admin or a force
 gh pr edit <child> -R $REPO --base <default>               # every PR based on this branch, BEFORE deleting it
 git push origin --delete <head branch>
-git worktree remove <dir> && git branch -d <head branch>
+git worktree remove <dir> && git branch -d <head branch>    # only worktrees you made; a branch checked out elsewhere stays: report it
 ```
 
 Deleting a base branch first closes the PRs stacked on it. After retargeting, wait until the child's `mergeable` is known and its checks finish.
