@@ -30,6 +30,7 @@ A blocked ticket moves to Blocked straight away. Any other unfinished run is rec
 ## Guard rails (built into the runner)
 - `--allowedTools` grants only file tools plus `git`, `gh`, package managers, `node` and `curl`, so headless phases can work without prompts. For other stacks, add the repo's own tools: `AGENT_LOOP_ALLOW='Bash(pytest:*) Bash(make:*)' scripts/agent-loop.sh …`.
 - `--disallowedTools` denies the common merge, force-push, push-to-default-branch, repo-delete and deploy commands. Deny wins over allow. Prefix rules can't catch every variant (`gh api` calls, scripts), so **branch protection plus a non-admin token is the real guard**.
+- `--cloud` moves each card to In Progress before dispatching it (it needs the board ids in `.agent-loops.json`), so a loop never dispatches a ticket twice. A card whose session dies stays In Progress; move it back to retry.
 - `--cloud` sessions use the cloud environment's own permission settings; the local deny list doesn't travel. Keep branch protection on.
 - Boards with 5,000+ items stop the runner (dependencies could be cut off); archive finished items.
 - Multi-repo boards: only tickets from `--repo` are picked, and `Depends on: #n` resolves within the same repo.

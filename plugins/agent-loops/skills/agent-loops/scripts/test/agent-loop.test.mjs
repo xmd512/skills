@@ -120,3 +120,24 @@ test("a retry continues the ticket's open PR instead of opening another", () => 
   assert.match(r.stdout, /Done with #1 → https:\/\/github\.com\/o\/r\/pull\/7/);
   assert.match(readFileSync(log, "utf8"), /Staff Engineer.*Continue on https:\/\/github\.com\/o\/r\/pull\/7/);
 });
+
+function cloudDir() {
+  const dir = repoDir();
+  writeFileSync(join(dir, ".agent-loops.json"), JSON.stringify({ board: { projectId: "P", statusFieldId: "F" }, stateIds: { Backlog: "b1", "In Progress": "p1", Blocked: "k1" } }));
+  return dir;
+}
+
+test("--cloud claims the card before it returns, so a loop can't dispatch it twice", () => {
+  const dir = cloudDir();
+  const r = runTicket({}, ["--cloud"], dir);
+  assert.match(readFileSync(join(dir, "gh.log"), "utf8"), /item-edit .*--single-select-option-id p1/, r.stdout + r.stderr);
+});
+
+test("--cloud doesn't dispatch a card it can't claim", () => {
+  const dir = repoDir();
+  const log = join(dir, "prompts.log");
+  const r = runTicket({ PROMPT_LOG: log }, ["--cloud"], dir);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /Not dispatching #1/);
+  assert.equal(existsSync(log), false);
+});

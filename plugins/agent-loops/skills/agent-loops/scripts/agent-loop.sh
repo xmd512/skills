@@ -68,7 +68,7 @@ move_card() { # move_card <ticket> <state key>; needs board ids in .agent-loops.
   ids="$(node -e '
     const c = require(process.argv[1]);
     const key = process.argv[2];
-    const name = (c.states || {})[key] || { backlog: "Backlog", blocked: "Blocked" }[key];
+    const name = (c.states || {})[key] || { backlog: "Backlog", inProgress: "In Progress", blocked: "Blocked" }[key];
     const id = (c.stateIds || {})[name];
     if (!c.board || !c.board.projectId || !c.board.statusFieldId || !id) process.exit(1);
     console.log(c.board.projectId, c.board.statusFieldId, id);
@@ -114,7 +114,17 @@ if [ "$cloud" -eq 1 ]; then
   # local deny list doesn't travel. Keep branch protection on.
   for t in "$@"; do
     echo "Cloud: #$t"
-    [ "$dry" -eq 1 ] || claude --cloud "$(ticket_prompt "$t")"
+    [ "$dry" -eq 1 ] && continue
+    # Dispatch returns at once, so claim the card first or the next pass
+    # would pay for a second session on the same ticket.
+    if ! move_card "$t" inProgress; then
+      echo "Not dispatching #$t: couldn't move it to In Progress. Add the board ids to .agent-loops.json (see references/setup.md)." >&2
+      exit 1
+    fi
+    if ! claude --cloud "$(ticket_prompt "$t")"; then
+      move_card "$t" backlog || echo "Couldn't move #$t back to Backlog; move it by hand to retry it." >&2
+      exit 1
+    fi
   done
   exit 0
 fi
