@@ -6,7 +6,7 @@
 //   review-plan.mjs order <prs.json> --default main [--only 2,3] [--prefer 40,43]
 //   review-plan.mjs gate <input.json>
 //
-// prs.json: gh pr list --state open --limit 200 --json number,headRefName,baseRefName,isDraft,body,files
+// prs.json: gh pr list --state open --limit 200 --json number,title,headRefName,baseRefName,isDraft,body,files,author,isCrossRepository
 
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -38,9 +38,12 @@ export function parseTargets(args, currentRepo) {
   return { targets, needsConfirm, noMerge, dryRun };
 }
 
+/** PRs whose head branch others can stack on: not a fork's, and not the default branch itself. */
+const stackable = (prs, defaultBranch) => prs.filter((p) => !p.isCrossRepository && p.headRefName !== defaultBranch);
+
 /** Parents of each PR: the PR whose branch it is based on, plus written "depends on / stacked on" lines. */
-function parentsOf(prs) {
-  const byHead = new Map(prs.map((p) => [p.headRefName, p.number]));
+function parentsOf(prs, defaultBranch) {
+  const byHead = new Map(stackable(prs, defaultBranch).map((p) => [p.headRefName, p.number]));
   const numbers = new Set(prs.map((p) => p.number));
   return new Map(
     prs.map((p) => {
@@ -56,8 +59,9 @@ function parentsOf(prs) {
   );
 }
 
-export function childrenOf(prs, number) {
-  const head = prs.find((p) => p.number === number)?.headRefName;
+export function childrenOf(prs, number, defaultBranch) {
+  const head = stackable(prs, defaultBranch).find((p) => p.number === number)?.headRefName;
+  if (head === undefined) return [];
   return prs.filter((p) => p.baseRefName === head).map((p) => p.number).sort((a, b) => a - b);
 }
 
@@ -66,7 +70,7 @@ export function childrenOf(prs, number) {
  * first. `only` limits the run to some PRs and pulls in their open parents.
  */
 export function mergeOrder(prs, defaultBranch, { only = null, prefer = [] } = {}) {
-  const parents = parentsOf(prs);
+  const parents = parentsOf(prs, defaultBranch);
   const byNumber = new Map(prs.map((p) => [p.number, p]));
 
   let wanted = prs.map((p) => p.number);
@@ -86,9 +90,9 @@ export function mergeOrder(prs, defaultBranch, { only = null, prefer = [] } = {}
   }
 
   const rank = (n) => (prefer.includes(n) ? prefer.indexOf(n) : prefer.length + n);
-  const heads = new Set(prs.map((p) => p.headRefName));
+  const heads = new Set(stackable(prs, defaultBranch).map((p) => p.headRefName));
   const pending = new Set(wanted);
-  const blocked = new Map();
+  const blocked = new Map((only ?? []).filter((n) => !byNumber.has(n)).map((n) => [n, "not an open PR"]));
   for (const n of wanted) {
     const p = byNumber.get(n);
     if (p.isDraft) blocked.set(n, "draft");
@@ -139,6 +143,9 @@ export function gate({ pr, defaultBranch, viewer, reviewedSha, unresolvedThreads
   if (!reviewedSha || pr.headRefOid !== reviewedSha) reasons.push("head changed since the review");
   if (unresolvedThreads !== 0) reasons.push(`${unresolvedThreads ?? "unknown number of"} unresolved review thread(s)`);
   if (importantFindings !== 0) reasons.push(`${importantFindings ?? "unknown number of"} important finding(s)`);
+  if (!Array.isArray(pr.latestReviews)) reasons.push("reviews were not fetched");
+  if (pr.reviewDecision === "CHANGES_REQUESTED" || pr.latestReviews?.some?.((r) => r.state === "CHANGES_REQUESTED")) reasons.push("a reviewer requested changes");
+  if (!Array.isArray(pr.statusCheckRollup)) reasons.push("checks were not fetched");
   for (const c of pr.statusCheckRollup ?? []) {
     const result = c.conclusion || c.state || c.status;
     if (!PASSING.has(result)) reasons.push(`check "${c.name ?? c.context}" is ${result}`);
@@ -171,7 +178,7 @@ const isMain = () => {
 if (isMain()) {
   const [command, ...rest] = process.argv.slice(2);
   const valueOf = (flag) => (rest.includes(flag) ? rest[rest.indexOf(flag) + 1] : undefined);
-  const list = (flag) => valueOf(flag)?.split(",").map(Number).filter(Number.isInteger);
+  const list = (flag) => valueOf(flag)?.split(",").map((s) => Number(s.trim().replace(/^#/, ""))).filter((n) => Number.isInteger(n) && n > 0);
 
   if (command === "parse") {
     const split = rest.indexOf("--");
@@ -181,6 +188,7 @@ if (isMain()) {
       fail(e.message, 2);
     }
   } else if (command === "order" && rest[0] && valueOf("--default")) {
+    if (rest.includes("--only") && !list("--only")?.length) fail(USAGE, 2);
     console.log(JSON.stringify(mergeOrder(readJson(rest[0]), valueOf("--default"), { only: list("--only") ?? null, prefer: list("--prefer") ?? [] })));
   } else if (command === "gate" && rest[0]) {
     const result = gate(readJson(rest[0]));

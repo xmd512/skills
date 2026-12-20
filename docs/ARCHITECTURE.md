@@ -10,6 +10,6 @@
 | Decision | Why | Trade-off |
 | --- | --- | --- |
 | One plugin per skill | Users install only what they need; versions are independent | More manifests |
-| Spec-only frontmatter | Skills work in other agents and upload to claude.ai | Can't use Claude Code–only keys like `model` |
+| Spec-only frontmatter | Skills work in other agents and upload to claude.ai | Can't use Claude Code–only keys like `model`. One exception: `disable-model-invocation`, so a skill that writes or merges runs only when the user types it |
 | No npm dependencies | Nothing to audit or update | A small hand-written frontmatter reader |
 | Evals not in CI | They cost model credits and need a credential | Regressions are caught when evals are run before a release |

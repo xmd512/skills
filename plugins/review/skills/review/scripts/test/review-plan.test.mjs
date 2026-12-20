@@ -85,10 +85,25 @@ test("childrenOf finds PRs to retarget before a branch is deleted", () => {
   assert.deepEqual(childrenOf(prs, 1), [2, 3]);
 });
 
+test("a fork's or the default branch's head never counts as a stack parent", () => {
+  for (const odd of [pr(1, "main", "main", { isCrossRepository: true }), pr(1, "main", "release")]) {
+    const prs = [odd, pr(2, "b")];
+    assert.ok(mergeOrder(prs, "main").order.includes(2));
+    assert.deepEqual(childrenOf(prs, 1, "main"), []);
+  }
+});
+
+test("asking for a PR that is not open says so", () => {
+  const r = mergeOrder([pr(1, "a")], "main", { only: [12] });
+  assert.deepEqual(r.order, []);
+  assert.deepEqual(r.blocked, [{ number: 12, reason: "not an open PR" }]);
+});
+
 // ── merge gate ─────────────────────────────────────────────
 const good = () => ({
   pr: {
     isDraft: false, isCrossRepository: false, author: { login: "me" }, baseRefName: "main", mergeable: "MERGEABLE", headRefOid: "abc",
+    reviewDecision: "", latestReviews: [],
     statusCheckRollup: [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }, { context: "Vercel", state: "SUCCESS" }],
   },
   defaultBranch: "main", viewer: "me", reviewedSha: "abc", unresolvedThreads: 0, importantFindings: 0, testsPassed: "ci",
@@ -111,6 +126,10 @@ for (const [name, change, expected] of [
   ["failed check", (g) => (g.pr.statusCheckRollup[0].conclusion = "FAILURE"), /ci/],
   ["pending check", (g) => (g.pr.statusCheckRollup[0] = { name: "ci", status: "IN_PROGRESS", conclusion: "" }), /ci/],
   ["failed commit status", (g) => (g.pr.statusCheckRollup[1].state = "FAILURE"), /Vercel/],
+  ["changes requested", (g) => (g.pr.reviewDecision = "CHANGES_REQUESTED"), /changes/],
+  ["a reviewer requested changes", (g) => (g.pr.latestReviews = [{ state: "CHANGES_REQUESTED" }]), /changes/],
+  ["reviews never fetched", (g) => delete g.pr.latestReviews, /reviews/],
+  ["checks never fetched", (g) => delete g.pr.statusCheckRollup, /checks/],
   ["no tests ran anywhere", (g) => (g.testsPassed = null), /tests/],
   ["threads never counted", (g) => delete g.unresolvedThreads, /thread/],
 ]) {
@@ -136,6 +155,14 @@ test("CLI orders a PR list, also when run through a symlink", () => {
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(JSON.parse(r.stdout).order, [1, 2]);
   }
+});
+
+test("CLI accepts #numbers in --only", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rp-"));
+  writeFileSync(join(dir, "prs.json"), JSON.stringify([pr(1, "a"), pr(2, "b")]));
+  const r = run(cli, "order", join(dir, "prs.json"), "--default", "main", "--only", "#2");
+  assert.deepEqual(JSON.parse(r.stdout).order, [2]);
+  assert.equal(run(cli, "order", join(dir, "prs.json"), "--default", "main", "--only", "abc").status, 2);
 });
 
 test("CLI gives a clear error and usage exit code", () => {
