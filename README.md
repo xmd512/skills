@@ -16,6 +16,7 @@ Or inside a session: `/plugin marketplace add xmd512/skills`, then `/plugin` to 
 | Skill | What it does |
 | --- | --- |
 | [agent-loops](plugins/agent-loops) | Point it at a board and a repo; it works tickets through Staff TPM → Staff Engineer → Principal Reviewer → Staff QA Tester, in parallel where safe |
+| [agent-ready-site](plugins/agent-ready-site) | Audit any website for AI-agent readiness with evidence, and fix a Next.js repo you own, tests first |
 
 ## Principles
 - **Read-only by default.** A skill that writes to or sends data to an outside system asks first and says exactly what it will do.

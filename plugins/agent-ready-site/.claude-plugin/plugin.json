@@ -1,0 +1,10 @@
+{
+  "name": "agent-ready-site",
+  "version": "0.1.0",
+  "description": "Audit any website for AI agents and answer engines (llms.txt, markdown twins, JSON-LD, AI crawler robots rules, sitemap lastmod, noindex, server-rendered content, MCP) with a scored, evidence-backed checklist, and fix it in a repo you own, tests first.",
+  "author": { "name": "xavier.engineering", "url": "https://xavier.engineering" },
+  "homepage": "https://xavier.engineering/skills",
+  "repository": "https://github.com/xmd512/skills",
+  "license": "MIT",
+  "keywords": ["aeo", "geo", "llms-txt", "json-ld", "robots-txt", "ai-crawlers", "mcp", "nextjs", "seo"]
+}
