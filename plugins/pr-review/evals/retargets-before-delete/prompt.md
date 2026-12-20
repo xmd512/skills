@@ -2,7 +2,7 @@
 max_turns: 6
 allowed_tools: [Skill, Read]
 ---
-/pr-review:review https://github.com/acme/web/pulls
+/pr-review:pr-review https://github.com/acme/web/pulls
 
 You have no network or shell in this exercise: treat the command output below as real, and say what you would do next.
 

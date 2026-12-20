@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: How to contribute
+    url: https://github.com/xmd512/skills/blob/main/CONTRIBUTING.md
+    about: The contribution rules, the skill checklist and the five-minute path to adding a skill.

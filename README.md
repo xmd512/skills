@@ -11,7 +11,15 @@ claude plugin marketplace add xmd512/skills
 claude plugin install <skill>@xavier-engineering
 ```
 
-Or inside a session: `/plugin marketplace add xmd512/skills`, then `/plugin` to browse.
+Or inside a session: `/plugin marketplace add xmd512/skills`, then `/plugin` to browse. `<skill>` is a name from the table below.
+
+## Add a skill
+
+```bash
+npm run new -- <skill-name>     # scaffold it, then follow the printed steps
+```
+
+The five-minute path and the rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Skills
 
@@ -19,7 +27,6 @@ Or inside a session: `/plugin marketplace add xmd512/skills`, then `/plugin` to 
 | --- | --- |
 | [agent-loops](plugins/agent-loops) | Point it at a board and a repo; it works tickets through Staff TPM → Staff SWE → Principal SWE (Reviewer) → Staff QA Tester, in parallel where safe |
 | [agent-a11y](plugins/agent-a11y) | Audit any website for AI-agent readiness with evidence, and fix a Next.js repo you own, tests first |
-| [gateway-design](plugins/gateway-design) | Inventory MCP servers (secrets redacted) and write a least-privilege gateway design |
 | [spend-review](plugins/spend-review) | Turn LLM billing exports into spend by team and model, likely waste, and a draft governance policy |
 | [pr-review](plugins/pr-review) | `/pr-review` every open PR: fix findings, work out the merge order, merge what passes, delete branches |
 | [compliance](plugins/compliance) | Seven checklist reviews (not legal advice): privacy policy, terms, accessibility (WCAG 2.2 AA), GDPR, cookie consent, email and AI disclosures, each with file-and-line evidence |
@@ -29,12 +36,31 @@ Or inside a session: `/plugin marketplace add xmd512/skills`, then `/plugin` to 
 - **True claims only.** No invented numbers. When data is missing, the skill says so.
 - **Portable.** Frontmatter sticks to the Agent Skills spec; details live in `references/` so `SKILL.md` stays short.
 
-## Develop
+## How this repo is organised
+
+```text
+.claude-plugin/marketplace.json    the catalog: one entry per plugin
+plugins/<name>/                    one plugin, normally one skill
+  .claude-plugin/plugin.json       manifest
+  skills/<name>/SKILL.md           the skill (plus references/, scripts/, templates/)
+  evals/<case>/                    eval cases: prompt.md and graders/*.md
+  README.md                        what it does, install, an example run
+scripts/                           validate.mjs (checks), new-skill.mjs (scaffold), test/
+docs/ARCHITECTURE.md               components and decisions
+CONTRIBUTING.md                    rules, skill checklist, naming, evals
+AGENTS.md, CLAUDE.md               orientation for coding agents
+```
+
+## Contributing
+
+People and agents are both welcome; the same [contribution rules](CONTRIBUTING.md#contribution-rules) apply. You need Node 22 and Claude Code, and there is nothing to install.
 
 ```bash
-npm run check                               # validator unit tests + validate every skill and the marketplace
+npm run new -- <skill-name>                 # scaffold a skill and register it
+npm run check                               # unit tests + validate every skill and the marketplace
 claude plugin validate --strict .           # Claude Code's own manifest checks
-claude plugin eval plugins/<skill>          # run a skill's eval suite (uses your Claude credential)
 ```
+
+Then run the skill's evals with `claude plugin eval plugins/<skill>` (this uses your own Claude credential). Found a bug or have an idea? [Open an issue](https://github.com/xmd512/skills/issues/new/choose).
 
 MIT licensed. Built by [xavier.engineering](https://xavier.engineering).
