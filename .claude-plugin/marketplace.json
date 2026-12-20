@@ -38,22 +38,6 @@
       ]
     },
     {
-      "name": "gateway-design",
-      "source": "./plugins/gateway-design",
-      "description": "Plan an MCP gateway: inventory the MCP servers and tools in use (secrets redacted), classify tool risk, build a least-privilege auth matrix, define gateway controls and audit logging, and write a read-only-first rollout as a design doc.",
-      "category": "security",
-      "keywords": [
-        "mcp",
-        "model-context-protocol",
-        "gateway",
-        "governance",
-        "security",
-        "oauth",
-        "audit-logging",
-        "least-privilege"
-      ]
-    },
-    {
       "name": "spend-review",
       "source": "./plugins/spend-review",
       "description": "Reads LLM billing and usage CSV exports locally, reports spend by team, model, use case and day, flags likely waste (oversized model tiers, no prompt caching, runaway jobs, errors) and drafts an AI spend governance policy.",
