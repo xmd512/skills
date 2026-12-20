@@ -439,7 +439,17 @@ function decode(bytes) {
   return new TextDecoder().decode(bytes);
 }
 
-async function get(url, { method = "GET", headers = {}, body } = {}) {
+/** GETs are retried with backoff and jitter on network errors and 429; POSTs aren't, they may not be repeatable. */
+export async function get(url, options = {}, { retries = 2, baseMs = 300 } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    const res = await request(url, options);
+    const transient = res.status === 0 || res.status === 429;
+    if (!transient || attempt >= retries || (options.method ?? "GET") !== "GET") return res;
+    await new Promise((done) => setTimeout(done, baseMs * 2 ** attempt * (1 + Math.random())));
+  }
+}
+
+async function request(url, { method = "GET", headers = {}, body } = {}) {
   try {
     const r = await fetch(url, { method, body, redirect: "follow", signal: AbortSignal.timeout(TIMEOUT_MS), headers: { "user-agent": UA, ...headers } });
     return { status: r.status, url: r.url || url, headers: Object.fromEntries(r.headers), body: decode(Buffer.from(await r.arrayBuffer())) };

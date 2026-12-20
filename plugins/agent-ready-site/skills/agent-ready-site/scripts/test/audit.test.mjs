@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import {
+  get,
   CRITICAL_CRAWLERS,
   OTHER_CRAWLERS,
   audit,
@@ -454,4 +455,21 @@ test("an X-Robots-Tag bot prefix covers the directives after it", () => {
   assert.equal(status("max-image-preview:large, noindex"), "fail");
   assert.equal(status("unavailable_after: Friday, 25-Jun-10 15:00:00 PST, noindex"), "fail");
   assert.equal(status("noindex, bingbot: noarchive"), "fail");
+});
+
+test("a network blip or 429 on a GET is retried; a POST or a 500 isn't", async (t) => {
+  const run = async (replies, options) => {
+    let calls = 0;
+    t.mock.method(globalThis, "fetch", async () => {
+      const reply = replies[Math.min(calls++, replies.length - 1)];
+      if (reply === "blip") throw new TypeError("fetch failed");
+      return new Response("ok", { status: reply });
+    });
+    const res = await get("https://example.com/robots.txt", options, { baseMs: 1 });
+    return [res.status, calls];
+  };
+  assert.deepEqual(await run(["blip", 429, 200]), [200, 3]);
+  assert.deepEqual(await run(["blip"]), [0, 3]);
+  assert.deepEqual(await run([500]), [500, 1]);
+  assert.deepEqual(await run(["blip"], { method: "POST" }), [0, 1]);
 });
