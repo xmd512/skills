@@ -51,14 +51,16 @@ export function parseRobots(text) {
     if (!m) continue;
     const key = m[1].toLowerCase();
     const value = m[2].trim();
+    // Only rules end a run of user-agent lines; other records must not split a group (RFC 9309).
     if (key === "user-agent") {
       if (!lastWasAgent) groups.push((current = { agents: [], rules: [] }));
       current.agents.push(value.toLowerCase());
       lastWasAgent = true;
-    } else {
+    } else if (key === "sitemap") {
+      sitemaps.push(value);
+    } else if (key === "allow" || key === "disallow") {
       lastWasAgent = false;
-      if (key === "sitemap") sitemaps.push(value);
-      else if ((key === "allow" || key === "disallow") && current) current.rules.push({ allow: key === "allow", path: value });
+      current?.rules.push({ allow: key === "allow", path: value });
     }
   }
   return { groups, sitemaps };
@@ -82,6 +84,8 @@ export function crawlerAccess(robots, bot) {
 
 export function checkRobots(r) {
   const label = "robots.txt allows AI crawlers";
+  if (r && (r.status === 0 || r.status >= 500))
+    return check("robots", label, true, "fail", r.url, `robots.txt is unreachable (HTTP ${r.status}). Crawlers must assume everything is disallowed (RFC 9309).`, "Make /robots.txt answer 200, or 404 if there are no rules.");
   if (!ok(r) || isHtml(r))
     return check("robots", label, true, "warn", r?.url, `No robots.txt (HTTP ${r?.status ?? 0}${isHtml(r) ? ", HTML fallback" : ""}). Crawlers default to allowed.`, "Serve /robots.txt that names the AI crawlers with Allow: / and points to the sitemap.");
   const robots = parseRobots(r.body);
@@ -170,7 +174,7 @@ export function extractJsonLd(html) {
   return { nodes, errors };
 }
 
-const ORG_TYPES = new Set(["Organization", "Corporation", "LocalBusiness", "ProfessionalService", "OnlineBusiness", "NGO", "EducationalOrganization", "GovernmentOrganization", "Person"]);
+const ORG_TYPES = new Set(["Organization", "Corporation", "LocalBusiness", "ProfessionalService", "OnlineBusiness", "NGO", "NewsMediaOrganization", "MedicalOrganization", "ResearchOrganization", "SportsOrganization", "CollegeOrUniversity", "Store", "Restaurant", "FoodEstablishment", "Hotel", "Dentist", "Airline", "EducationalOrganization", "GovernmentOrganization", "Person"]);
 const REQUIRED = { Organization: ["name", "url"], WebSite: ["name", "url"] };
 
 export function checkJsonLd(html) {
@@ -199,8 +203,12 @@ export function checkJsonLd(html) {
 
 export function checkNoindex(r) {
   const label = "No noindex on the page";
-  const metas = [...(r.body ?? "").matchAll(/<meta\b[^>]*>/gi)].map(([t]) => t).filter((t) => /name\s*=\s*["']?(robots|googlebot)/i.test(t) && /noindex/i.test(t));
-  const hdr = /noindex/i.test(header(r, "x-robots-tag"));
+  // "none" means noindex, nofollow. Match whole directives only, so max-image-preview:none doesn't count.
+  const blocksIndex = (value, directive) => value.split(",").some((v) => directive.test(v.trim()));
+  const metas = [...(r.body ?? "").matchAll(/<meta\b[^>]*>/gi)]
+    .map(([t]) => t)
+    .filter((t) => /name\s*=\s*["']?(robots|googlebot)(?![\w-])/i.test(t) && blocksIndex(t.match(/content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s/>]+))/i)?.slice(1).find((v) => v !== undefined) ?? "", /^(noindex|none)$/i));
+  const hdr = blocksIndex(header(r, "x-robots-tag"), /^(?:(?!max-)[\w-]+\s*:\s*)?(noindex|none)$/i);
   const found = [...metas, ...(hdr ? [`X-Robots-Tag: ${header(r, "x-robots-tag")}`] : [])];
   return check("noindex", label, true, found.length ? "fail" : "pass", r.url, found.length ? `Found ${found.join(" and ")}` : "No noindex meta tag or X-Robots-Tag header", "Remove noindex from public pages (keep it only on private or duplicate URLs).");
 }
@@ -211,7 +219,10 @@ export function checkVisibleText(html) {
     .replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1>/gi, " ")
     .replace(/<[^>]+>/g, " ")
     .replace(/&[a-z#0-9]+;/gi, " ");
-  const words = text.split(/\s+/).filter((w) => /\w/.test(w)).length;
+  // Chinese, Japanese and Thai don't separate words with spaces: count about two characters as a word.
+  const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/gu;
+  const spaced = text.replace(unspaced, " ").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+  const words = spaced + Math.floor((text.match(unspaced)?.length ?? 0) / 2);
   const h1 = (html.match(/<h1[\s>]/gi) ?? []).length;
   const status = words >= 50 ? "pass" : words >= 10 ? "warn" : "fail";
   return check("visible-text", label, true, status, undefined, `${words} words of text and ${h1} <h1> in the raw HTML`, "Render the page's copy on the server (SSR/SSG); keep client components for interaction only.");
@@ -312,7 +323,10 @@ export function parseArgs(argv) {
   if (!url) throw new Error(usage);
   let parsed;
   try {
-    parsed = new URL(/^[a-z][a-z0-9+.-]*:/i.test(url) ? url : `https://${url}`);
+    // "host:3000" is a host and port, not a scheme; local servers default to http.
+    const hasScheme = /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(url);
+    const local = /^(localhost|127\.0\.0\.1|\[::1\])(?=[:/]|$)/i.test(url);
+    parsed = new URL(hasScheme ? url : `${local ? "http" : "https"}://${url}`);
   } catch {
     throw new Error(`"${url}" is not a valid URL. ${usage}`);
   }
@@ -342,25 +356,25 @@ async function probeMcp(endpoint) {
 }
 
 export async function audit(pageUrl, { mcpPath = "/mcp" } = {}) {
-  const origin = new URL(pageUrl).origin;
-  const at = (p) => new URL(p, origin).href;
-  const [page, robots, llms, llmsFull, accept, [init, tools]] = await Promise.all([
-    get(pageUrl, { headers: { accept: "text/html" } }),
+  // The page goes first: after a redirect (apex to www), probe the final origin. A 301/302 would turn the MCP POST into a GET.
+  const page = await get(pageUrl, { headers: { accept: "text/html" } });
+  if (page.status === 0) throw new Error(`Could not reach ${pageUrl}: ${page.error}`);
+  if (page.status >= 400) throw new Error(`${pageUrl} returned HTTP ${page.status}`);
+  const at = (p) => new URL(p, new URL(page.url).origin).href;
+  const [robots, llms, llmsFull, accept, [init, tools]] = await Promise.all([
     get(at("/robots.txt")),
     get(at("/llms.txt")),
     get(at("/llms-full.txt")),
-    get(pageUrl, { headers: { accept: "text/markdown" } }),
+    get(page.url, { headers: { accept: "text/markdown" } }),
     probeMcp(at(mcpPath)),
   ]);
-  if (page.status === 0) throw new Error(`Could not reach ${pageUrl}: ${page.error}`);
-  if (page.status >= 400) throw new Error(`${pageUrl} returned HTTP ${page.status}`);
 
   const twinUrl = markdownTwinUrl(page.url, page.body);
   const sitemapUrl = (ok(robots) && !isHtml(robots) && parseRobots(robots.body).sitemaps[0]) || at("/sitemap.xml");
   const [dotMd, sitemapRes] = await Promise.all([get(twinUrl), get(sitemapUrl)]);
   let sitemap = sitemapRes;
   let sitemapAt = sitemapUrl;
-  const child = /<sitemapindex/i.test(sitemap.body) && sitemap.body.match(/<loc>\s*([^<\s]+)\s*<\/loc>/i)?.[1];
+  const child = /<sitemapindex/i.test(sitemap.body) && sitemap.body.match(/<loc>\s*([^<\s]+)\s*<\/loc>/i)?.[1]?.replace(/&amp;/g, "&");
   if (child) [sitemap, sitemapAt] = [await get(child), child];
 
   const withUrl = (c, url) => ({ ...c, url: c.url ?? url });

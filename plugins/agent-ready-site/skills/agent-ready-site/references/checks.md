@@ -5,9 +5,9 @@ Each check: what to request, how to judge it, and the fix. `scripts/audit.mjs` i
 **Catch-all trap:** many SPAs and CDNs answer *any* path with `200` + `index.html`. A `/llms.txt`, `/robots.txt`, `/sitemap.xml` or `.md` response whose content-type is `text/html` or whose body starts with `<!doctype html` does **not** exist.
 
 ## 1. robots.txt allows AI crawlers (critical)
-- `GET /robots.txt`. Missing → WARN (crawlers default to allowed, but you lose the chance to name them and point to the sitemap).
+- `GET /robots.txt`. Missing (4xx) → WARN (crawlers default to allowed, but you lose the chance to name them and point to the sitemap). 5xx or unreachable → FAIL (crawlers must assume complete disallow).
 - For each crawler in [crawlers.md](crawlers.md): pick the group(s) whose `User-agent` equals the token (case-insensitive); if none, use `*`. Ignore empty `Disallow:`. The longest matching `Allow`/`Disallow` for `/` wins; Allow wins ties.
-- FAIL if any **critical** crawler is blocked at `/`. WARN if only non-critical ones are blocked, or if some paths are disallowed (often fine: `/admin`, `/api`).
+- FAIL if any **critical** crawler is blocked at `/`. WARN if only non-critical ones are blocked. Disallowed paths (often fine: `/admin`, `/api`) are noted in the evidence and do not lower the status.
 - Fix: delete the `Disallow: /` for those bots, or add an explicit group:
   ```
   User-agent: GPTBot
@@ -35,10 +35,10 @@ Each check: what to request, how to judge it, and the fix. `scripts/audit.mjs` i
 - Fix: one `@graph` per page with stable `@id`s: `{url}/#organization`, `{url}/#website`, and a `WebPage` that references both (`isPartOf`, `about`/`publisher`). Add `Service`, `Article`, `FAQPage`, `BreadcrumbList` where the page really has that content. Never add fields you can't support (ratings, reviews, prices).
 
 ## 4. No noindex (critical)
-- FAIL if the HTML page has `<meta name="robots|googlebot" content="...noindex...">` or an `X-Robots-Tag: noindex` header. Check HTML pages only: markdown twins may carry `noindex` on purpose so search engines don't index duplicates.
+- FAIL if the HTML page has `<meta name="robots|googlebot" content="...noindex...">` or an `X-Robots-Tag: noindex` header (`none` counts as `noindex`). Check HTML pages only: markdown twins may carry `noindex` on purpose so search engines don't index duplicates.
 
 ## 5. Content readable without JavaScript (critical)
-- Strip `<script>`, `<style>`, `<noscript>`, `<template>`, `<svg>` and tags from the raw HTML. PASS ≥ 50 words; WARN 10–49; FAIL < 10 (an empty SPA shell). Also note the `<h1>` count (exactly one is best).
+- Strip `<script>`, `<style>`, `<noscript>`, `<template>`, `<svg>` and tags from the raw HTML. PASS ≥ 50 words; WARN 10–49; FAIL < 10 (in Chinese, Japanese and Thai, count about two characters as a word) (an empty SPA shell). Also note the `<h1>` count (exactly one is best).
 - Fix: server-render or statically generate copy. Client components only for interaction, and their initial HTML must contain the meaningful text.
 
 ## 6. /llms-full.txt

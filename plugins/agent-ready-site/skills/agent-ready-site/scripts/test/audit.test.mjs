@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   CRITICAL_CRAWLERS,
+  audit,
   checkJsonLd,
   checkLlmsFull,
   checkLlmsTxt,
@@ -204,4 +205,59 @@ test("parseArgs validates the URL and flags", () => {
   assert.throws(() => parseArgs([]), /usage/i);
   assert.throws(() => parseArgs(["ftp://e.com"]), /http/);
   assert.throws(() => parseArgs(["https://e.com", "--nope"]), /Unknown option/);
+});
+
+// regressions -----------------------------------------------------------------------------
+
+test("visible text counts non-Latin scripts, including ones written without spaces", () => {
+  const page = (body) => `<html><body><h1>x</h1><p>${body}</p></body></html>`;
+  assert.equal(checkVisibleText(page("Мы делаем бухгалтерию для пивоварен. ".repeat(20))).status, "pass");
+  assert.equal(checkVisibleText(page("当社は小規模な醸造所向けの会計ソフトを作っています。".repeat(10))).status, "pass");
+});
+
+test("an erroring or unreachable robots.txt fails: crawlers must assume disallow (RFC 9309)", () => {
+  assert.equal(checkRobots(res("", { status: 503 })).status, "fail");
+  assert.equal(checkRobots(res("", { status: 0 })).status, "fail");
+});
+
+test("records other than allow/disallow do not end a user-agent group", () => {
+  const r = parseRobots("User-agent: GPTBot\nCrawl-delay: 5\nSitemap: https://e.com/s.xml\nUser-agent: ClaudeBot\nDisallow: /\n");
+  assert.equal(crawlerAccess(r, "GPTBot"), "blocked");
+});
+
+test("noindex check treats 'none' as noindex, without matching other directives or bots", () => {
+  const meta = (name, content) => res(`<meta name="${name}" content="${content}">`, { type: "text/html" });
+  const hdr = (v) => res("<p>x</p>", { type: "text/html", headers: { "x-robots-tag": v } });
+  assert.equal(checkNoindex(meta("robots", "none")).status, "fail");
+  assert.equal(checkNoindex(hdr("none")).status, "fail");
+  assert.equal(checkNoindex(hdr("googlebot: noindex")).status, "fail");
+  assert.equal(checkNoindex(hdr("max-image-preview: none")).status, "pass");
+  assert.equal(checkNoindex(meta("robots", "max-image-preview:none")).status, "pass");
+  assert.equal(checkNoindex(meta("googlebot-news", "noindex")).status, "pass");
+});
+
+test("JSON-LD accepts common Organization subtypes", () => {
+  const html = ld({ "@graph": [{ "@type": "Restaurant", name: "E", url: "https://e.com" }, { "@type": "WebSite", name: "E", url: "https://e.com" }] });
+  assert.equal(checkJsonLd(html).status, "pass");
+});
+
+test("parseArgs accepts a local server given as host:port", () => {
+  assert.equal(parseArgs(["localhost:3000"]).url, "http://localhost:3000/");
+  assert.equal(parseArgs(["127.0.0.1:3000"]).url, "http://127.0.0.1:3000/");
+  assert.equal(parseArgs(["e.com:8080"]).url, "https://e.com:8080/");
+});
+
+test("audit probes the redirected origin and decodes sitemap index URLs", async (t) => {
+  const seen = [];
+  t.mock.method(globalThis, "fetch", async (input, init = {}) => {
+    const url = new URL(input);
+    seen.push(`${init.method ?? "GET"} ${url.href}`);
+    const body = url.pathname === "/sitemap.xml" ? "<sitemapindex><sitemap><loc>https://www.e.com/p.xml?a=1&amp;b=2</loc></sitemap></sitemapindex>" : "";
+    const r = new Response(body, { status: 200 });
+    Object.defineProperty(r, "url", { value: url.href.replace("//e.com", "//www.e.com") });
+    return r;
+  });
+  await audit("https://e.com/");
+  assert.ok(seen.includes("POST https://www.e.com/mcp"), seen.join("\n"));
+  assert.ok(seen.includes("GET https://www.e.com/p.xml?a=1&b=2"), seen.join("\n"));
 });
