@@ -120,3 +120,14 @@ Do this when a PR needs their decision, a run stops early, and when it finishes.
 Run the default branch's checks once everything is merged, and confirm any deploy. If the repo tracks a board, move the cards.
 
 Report one table: PR → merged / needs you (with the exact question) / failed, then what was not verified.
+
+## Output style
+
+Templates, Stamp (this plugin's character) and its allowed lines: [references/output-style.md](references/output-style.md). Output is append-only text; everything drawn goes in a fenced code block and fits 72 columns.
+
+- **Clarity beats charm:** this command merges. Stamp appears only at the start (header card and greeting) and at the end.
+- **Plan and result:** the merge plan and the final report are aligned tables (order, PR, title, closes, status; then merged / needs you / failed with the exact question).
+- **Per PR:** one line per phase, for example `[■■■□] 3/4  #12 gate`.
+- **Gate and questions:** every gate result and every question for the user is its own block between two rules of `=`, in plain words, with no emoji, character or joke. Text posted to GitHub and command output are never styled.
+- **Restraint:** Stamp appears at most three times, here twice. Styling never replaces or hides a required element, and a bubble never holds a fact that is not in the report.
+- **Plain output:** if the user asks for plain, quiet or json-like output, drop the card, Stamp, the clean-run stamp, the share card, the progress lines and all emoji. If box characters will not render, use the ASCII characters in the reference.
