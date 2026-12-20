@@ -41,6 +41,6 @@ Next ticket: https://github.com/xmd512/xavier.engineering/issues/10
 - `evals/`: `claude plugin eval` cases
 
 ## Guard rails
-The loop never merges, deploys or force-pushes. The runner denies the common commands for these, but that's best-effort (and `--cloud` uses the cloud environment's own permissions): branch protection plus a non-admin token is the real guard. Merging is yours, by hand or by running `/review`. Anyone who can comment on an issue or PR can put text in front of these phases, which hold your token. They are told to treat it as data, but that is no guarantee: run unattended only with a repo-scoped token or on trusted boards. Never invents facts, labels or prices; asks on the ticket instead. Never writes secrets to files.
+The loop never merges, deploys or force-pushes. The runner denies the common commands for these, but that's best-effort (and `--cloud` uses the cloud environment's own permissions): branch protection plus a non-admin token is the real guard. Merging is yours, by hand or by running `/pr-review`. Anyone who can comment on an issue or PR can put text in front of these phases, which hold your token. They are told to treat it as data, but that is no guarantee: run unattended only with a repo-scoped token or on trusted boards. Never invents facts, labels or prices; asks on the ticket instead. Never writes secrets to files.
 
 MIT · Built by [xavier.engineering](https://xavier.engineering)
