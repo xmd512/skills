@@ -21,11 +21,21 @@ export const DEFAULT_STATES = {
 const USAGE =
   "usage: next-ticket.mjs <board.json> [--repo owner/name] [--parallel N] [--config .agent-loops.json] [--exclude 12,14] [--json]";
 
-/** "Depends on: #12, #14" (or "none") anywhere in the body → [12, 14]. */
+/**
+ * "Depends on: #12, #14" (or "none") in the body → [12, 14]. A line that starts
+ * with "Depends on" wins over prose mentioning it; "Related:" references and
+ * "does not wait on #n" notes aren't dependencies.
+ */
 export function dependencies(body = "") {
-  const line = body.split("\n").find((l) => /\*{0,2}depends on:?\*{0,2}/i.test(l));
+  const lines = body.split("\n");
+  const line = lines.find((l) => /^\s*(?:[-*]\s+)?\*{0,2}depends on\b/i.test(l)) ?? lines.find((l) => /depends on/i.test(l));
   if (!line) return [];
-  return [...line.matchAll(/#(\d+)/g)].map((m) => Number(m[1]));
+  const value = line
+    .replace(/^.*?depends on\b[\s:*]*/i, "")
+    .split(/\brelated\b\**:/i)[0]
+    .replace(/\([^)]*\b(?:not|doesn't) (?:wait|depend)[^)]*\)/gi, "");
+  if (/^none\b/i.test(value)) return [];
+  return [...value.matchAll(/#(\d+)/g)].map((m) => Number(m[1]));
 }
 
 /** Unchecked boxes under an "Inputs required" heading mean the human still owes something. */
@@ -84,12 +94,12 @@ const keyOf = (repo, number) => `${repo ?? ""}#${number}`;
  * excluded, owes no inputs, and every dependency on this board (same repo) is
  * Done or In Production.
  */
-export function pickNext(items, { states = DEFAULT_STATES, skipLabels = ["epic"], repo = null, exclude = [] } = {}) {
+export function pickNext(items, { states = DEFAULT_STATES, skipLabels = ["epic"], repo = null, exclude = [], considered = new Set() } = {}) {
   const byKey = new Map(items.filter((i) => i.number != null).map((i) => [keyOf(i.repo, i.number), i]));
   const finished = new Set([states.done, states.inProduction]);
   const skipped = [];
   for (const item of items) {
-    if (item.status !== states.backlog || item.type !== "Issue") continue;
+    if (item.status !== states.backlog || item.type !== "Issue" || considered.has(item)) continue;
     if (repo && item.repo && item.repo !== repo) continue;
     if (exclude.includes(item.number)) {
       skipped.push({ number: item.number, reason: "failed twice in earlier runs" });
@@ -125,19 +135,19 @@ export function pickNext(items, { states = DEFAULT_STATES, skipLabels = ["epic"]
  */
 export function pickBatch(items, n, opts = {}) {
   const batch = [];
-  let remaining = items;
+  // Every item stays visible to dependency lookups, so a ticket left out for a
+  // clash still blocks the tickets that depend on it.
+  const considered = new Set();
   let skipped = [];
   while (batch.length < n) {
-    const { next, skipped: s } = pickNext(remaining, opts);
+    const { next, skipped: s } = pickNext(items, { ...opts, considered });
     if (batch.length === 0) skipped = s;
     if (!next) break;
-    remaining = remaining.filter((i) => i !== next);
+    considered.add(next);
     const mine = touches(next.body);
     const clash =
       batch.length > 0 &&
-      (mine.length === 0 ||
-        batch.some((b) => touches(b.body).length === 0 || overlaps(mine, touches(b.body))) ||
-        batch.some((b) => dependencies(next.body).includes(b.number) || dependencies(b.body).includes(next.number)));
+      (mine.length === 0 || batch.some((b) => touches(b.body).length === 0 || overlaps(mine, touches(b.body))));
     if (!clash) batch.push(next);
   }
   return { batch, skipped };

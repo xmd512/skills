@@ -154,3 +154,25 @@ test("CLI: usage lists every option", () => {
   assert.equal(r.status, 2);
   for (const flag of ["--parallel", "--repo", "--config", "--exclude", "--json"]) assert.match(r.stderr, new RegExp(flag));
 });
+
+test("'none' and Related references on the Depends on line aren't dependencies", () => {
+  assert.deepEqual(dependencies("**Depends on:** none · Related: #28 (agent-loops skill), #26 (skills pack)"), []);
+  assert.deepEqual(dependencies("**Depends on:** #5 · Related: #6"), [5]);
+  assert.deepEqual(dependencies("**Depends on:** #27 (read-only; does not wait on #33)"), [27]);
+  assert.deepEqual(dependencies("**Depends on:** #26, plus at least one shipped skill (#28 or #29)"), [26, 28, 29]);
+});
+
+test("prose mentioning 'depends on' doesn't hide the Depends on line", () => {
+  assert.deepEqual(dependencies("This depends on nothing new.\n**Depends on:** #12"), [12]);
+});
+
+test("a ticket never joins a batch ahead of a dependency that was left out of it", () => {
+  const items = normalise({
+    items: [
+      item(1, "Backlog", { touch: "src" }),
+      item(2, "Backlog", { touch: "src/app" }),
+      item(3, "Backlog", { touch: "docs", deps: "#2" }),
+    ],
+  });
+  assert.deepEqual(pickBatch(items, 3).batch.map((t) => t.number), [1]);
+});

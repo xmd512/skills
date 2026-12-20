@@ -152,14 +152,18 @@ common=(--print --permission-mode acceptEdits --max-budget-usd "$budget" --outpu
 [ -n "$model" ] && common+=(--model "$model")
 log="$(mktemp)"
 
-phase() { # phase <role> <instructions>; output goes to the terminal and $log
+phase() { # phase <role> <instructions>; output goes to the terminal and $log; fails when claude does
   echo "── $1 ──"
-  claude "${common[@]}" "Use the agent-loops skill. You are the $1. $2 Board: GitHub Project $project (owner $owner). Repo: $repo. $guard" | tee "$log" || echo "($1 exited with an error)" | tee -a "$log" >&2
+  # `--` ends the variadic --disallowedTools list, which would otherwise swallow the prompt.
+  claude "${common[@]}" -- "Use the agent-loops skill. You are the $1. $2 Board: GitHub Project $project (owner $owner). Repo: $repo. $guard" | tee "$log" && return 0
+  echo "($1 exited with an error)" | tee -a "$log" >&2
+  return 1
 }
 last_pr_url() { grep -Eo "https://github.com/$repo/pull/[0-9]+" "$log" | tail -1; }
 
-phase "Staff Engineer" "Phase 2 for ticket $url. Start only from the ticket. When the PR is open, print its URL alone on the last line. If the ticket is blocked, print BLOCKED: <reason> on the last line."
+phase "Staff Engineer" "Phase 2 for ticket $url. Start only from the ticket. When the PR is open, print its URL alone on the last line. If the ticket is blocked, print BLOCKED: <reason> on the last line." || true
 pr="$(last_pr_url || true)"
+case "$(tail -1 "$log")" in *"BLOCKED:"*) pr="" ;; esac   # a blocker may cite someone else's PR
 if [ -z "$pr" ]; then
   reason="$(tail -1 "$log")"
   echo "No PR for #$ticket: $reason" >&2
@@ -169,8 +173,11 @@ fi
 
 round=1
 while :; do
-  phase "Principal Reviewer" "Phase 3 for $pr. Start only from the PR and the ticket it closes."
-  phase "Staff QA Tester" "Phase 4 for $pr. Test the running change (preview deployment or local build) with Playwright, Claude in Chrome, the CLI or real requests as appropriate. Post the QA report and move the card to Done only if everything passes. End with QA PASSED or BACK TO ENGINEERING: <bugs> on the last line."
+  if ! phase "Principal Reviewer" "Phase 3 for $pr. Start only from the PR and the ticket it closes."; then
+    record_failure "$ticket" "review didn't finish on $pr"
+    exit 4
+  fi
+  phase "Staff QA Tester" "Phase 4 for $pr. Test the running change (preview deployment or local build) with Playwright, Claude in Chrome, the CLI or real requests as appropriate. Post the QA report and move the card to Done only if everything passes. End with QA PASSED or BACK TO ENGINEERING: <bugs> on the last line." || true
   verdict="$(tail -1 "$log")"
   case "$verdict" in
     *"QA PASSED"*) echo "Done with #$ticket → $pr"; exit 0 ;;
@@ -180,5 +187,5 @@ while :; do
     exit 4
   fi
   round=$((round + 1))
-  phase "Staff Engineer" "QA sent $pr back with: ${verdict:0:500}. Fix it on the PR branch, starting from the PR and its QA comments, with a failing test first. Push, then print the PR URL on the last line."
+  phase "Staff Engineer" "QA sent $pr back with: ${verdict:0:500}. Fix it on the PR branch, starting from the PR and its QA comments, with a failing test first. Push, then print the PR URL on the last line." || true
 done
