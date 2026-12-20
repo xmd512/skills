@@ -420,6 +420,8 @@ test("a currency symbol that contradicts the stated currency stops the run", () 
   assert.throws(() => analyze([inline("model,cost_usd\nm,€12\n")]), /mixed currencies/);
   assert.equal(analyze([inline("model,cost,currency\nm,$12,CAD\n")]).currency, "CAD");
   assert.equal(analyze([inline("model,cost,currency\nm,€12,EUR\n")]).total.cost, 12);
+  assert.equal(analyze([inline("model,cost,currency\nm,$12,$\n")]).total.cost, 12);
+  assert.equal(analyze([inline("model,cost,currency\nm,€12,€\n")]).total.cost, 12);
 });
 
 test("no part of a user's name is shown, and people stay distinct", () => {

@@ -359,7 +359,7 @@ export function analyze(files, opts = {}) {
   if (symbols.size > 1) throw new DataError(`mixed currencies in the cost cells (${[...symbols].join(", ")}); split the files by currency and run once per currency`);
   if (currencies.size > 1) throw new DataError(`mixed currencies (${[...currencies].join(", ")}); split the files by currency and run once per currency`);
 
-  const clash = [...symbols].find((s) => [...currencies].some((c) => !agrees(s, c)));
+  const clash = [...symbols].find((s) => [...currencies].some((c) => !agrees(s, cellCurrency(c) ?? c)));
   if (clash) throw new DataError(`mixed currencies: cost cells are written in ${clash} but the currency is stated as ${[...currencies].join(", ")}; split the files by currency or fix the export`);
 
   const totalRaw = rows.reduce((s, r) => s + r.cost, 0);
