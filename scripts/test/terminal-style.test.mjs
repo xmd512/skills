@@ -1,6 +1,7 @@
 // The terminal output style (docs/terminal-style.md) is applied the same way
 // by every styled skill: drawn templates fit the width, emoji stay out of
-// aligned blocks, severity marks keep their word, each character is complete.
+// aligned blocks, severity marks keep their word, and no mascot character,
+// speech bubble or sign-off is printed by a skill.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -17,13 +18,24 @@ const STYLED = ["compliance", "agent-a11y", "spend-review", "pr-review", "agent-
 // A plugin README shows the look under one of these headings.
 const EXAMPLE_HEADINGS = ["## Example run", "## Example chat output"];
 const WIDTH = 72;
-const BUBBLE_WIDTH = 44;
-const BUBBLE_TEXT = 40;
 const SEVERITY = { "🛑": "blocker", "⚠️": "should fix", "👀": "worth a look", "❓": "could not verify", "✅": "clear" };
 const ASCII_MARKS = ["x blocker", "! should fix", "o worth a look", "? could not verify"];
 const EMOJI = /\p{Extended_Pictographic}/u;
 const BOX = /[╭╮╰╯│─]/;
-const STAMP_BANNED = /compliant|certified|approved|legal/i;
+const CLEAN_RUN_BANNED = /compliant|certified|approved|cleared/i;
+// The mascot characters that were removed from skill output. "Stamp" and
+// "Relay" are also ordinary words, so a name only counts where it is used as
+// a name: as a heading, in bold, with a possessive or a job title, doing
+// something a character did, or capitalised in the middle of a sentence.
+const OLD_NAMES = "Tally|Usher|Ledger|Stamp|Relay";
+const CHARACTER_NAME = new RegExp([
+  `^#+ (?:${OLD_NAMES})$`,
+  `\\*\\*(?:${OLD_NAMES})\\*\\*`,
+  `\\b(?:${OLD_NAMES})(?:'s\\b|, (?:Inspector|Front of house|Bookkeeper|Reviewer|Dispatcher)\\b|: "| (?:appears|stands|says|has no|is this plugin)\\b)`,
+  `(?<=[a-z,;(] )(?:${OLD_NAMES})\\b`,
+  `checked by \\w+`,
+].join("|"), "m");
+const FACE = /\([ -][oO^][ -][oO^][ -]\)/; // ( o o ), (-o-o-), ( ^ ^ )
 
 const columns = (line) => [...line].length;
 const section = (text, heading) => {
@@ -52,13 +64,8 @@ const outsideFences = (text) => {
 };
 
 const styleDoc = read("docs", "terminal-style.md");
-const crew = Object.fromEntries(section(styleDoc, "## The crew").split(/^### /m).slice(1).map((block) => {
-  const field = (label) => block.match(new RegExp(`^- \\*\\*${label}:\\*\\* (.+)$`, "m"))?.[1];
-  return [block.split("\n")[0].trim(), { block, title: field("Title"), plugin: field("Works in")?.replaceAll("`", ""), bio: field("Bio"), signoff: field("Sign-off")?.replaceAll("`", ""), rare: field("Rare line")?.replaceAll("`", "") }];
-}));
 const example = (plugin) => EXAMPLE_HEADINGS.map((h) => section(read("plugins", plugin, "README.md"), h)).find((text) => text && fences(text, "text").some((block) => block.some((line) => BOX.test(line)))) ?? "";
 const skills = STYLED.flatMap((plugin) => dirs("plugins", plugin, "skills").map((skill) => ({ plugin, skill, dir: join("plugins", plugin, "skills", skill) })));
-const characterOf = (plugin) => Object.entries(crew).find(([, c]) => c.plugin === plugin) ?? [];
 
 // Every place a drawn template can live: [label, fenced blocks, full text].
 const drawn = [
@@ -81,37 +88,6 @@ test("the style guide defines the width, the severity set once, the ASCII marks 
   assert.match(styleDoc, /quiet/i);
 });
 
-test("the crew: every styled plugin has one character with a title, bio, sign-off and rare line", () => {
-  for (const plugin of STYLED) {
-    const [name, c] = characterOf(plugin);
-    assert.ok(name, `no character works in ${plugin}`);
-    for (const key of ["title", "bio", "signoff", "rare"]) assert.ok(c[key], `${name}: missing ${key}`);
-    assert.ok(columns(c.signoff) <= BUBBLE_TEXT, `${name}: sign-off is longer than ${BUBBLE_TEXT} columns`);
-    assert.ok(columns(c.rare) <= BUBBLE_TEXT, `${name}: rare line is longer than ${BUBBLE_TEXT} columns`);
-  }
-  const plugins = Object.values(crew).map((c) => c.plugin);
-  assert.equal(new Set(plugins).size, plugins.length, "one character per plugin");
-});
-
-test("the crew: each character is plain ASCII, at most 5 lines tall, with three expressions", () => {
-  for (const [name, c] of Object.entries(crew)) {
-    const [art] = fences(c.block);
-    assert.ok(art, `${name}: no drawing`);
-    assert.match(art[0], /steady\s+alert\s+pleased/, `${name}: label the three expressions`);
-    assert.ok(art.length - 1 <= 5, `${name}: taller than 5 lines`);
-    for (const line of art) assert.match(line, /^[\x20-\x7e]*$/, `${name}: only plain ASCII in the drawing`);
-    const faces = art.slice(1).find((line) => /o.o/.test(line));
-    assert.ok(faces, `${name}: no steady face`);
-    assert.match(faces, /o.o.+O.O.+\^.\^/, `${name}: steady, alert and pleased differ in the eyes`);
-  }
-});
-
-test("the root README introduces the whole crew", () => {
-  const meet = section(read("README.md"), "## Meet the crew");
-  assert.ok(meet, "README.md needs a '## Meet the crew' section");
-  for (const [name, c] of Object.entries(crew)) for (const part of [name, c.title, c.bio, c.plugin]) assert.ok(meet.includes(part), `Meet the crew is missing "${part}"`);
-});
-
 for (const { plugin, skill, dir } of skills) {
   test(`${skill}: SKILL.md has an Output style section that links its own reference`, () => {
     const style = section(read(dir, "SKILL.md"), "## Output style");
@@ -123,15 +99,15 @@ for (const { plugin, skill, dir } of skills) {
     assert.doesNotMatch(style, /https?:/, "no links in the Output style section");
   });
 
-  test(`${skill}: the reference carries its character, sign-off, rare line and fallback`, () => {
+  test(`${skill}: the header card names the skill and the plugin, and the reference has the fallback`, () => {
     const ref = read(dir, "references/output-style.md");
-    const [name, c] = characterOf(plugin);
-    const [art] = fences(c.block);
-    for (const line of art.slice(1)) assert.ok(ref.includes(line.slice(0, 14).trimEnd()), `${name}'s drawing differs from docs/terminal-style.md`);
-    assert.ok(ref.includes(c.signoff), "sign-off");
-    assert.ok(ref.includes(c.rare), "rare line");
+    const [card] = fences(section(ref, "## Header") ?? "");
+    assert.ok(card, "the Header section needs the card in a fenced block");
+    assert.match(card[0], /^╭─+╮$/, "the card opens the block: nothing is drawn above or beside it");
+    assert.ok(card[1].includes(skill), "the first row names the skill");
+    assert.match(card[1], new RegExp(` ${plugin} │$`), "the top-right cell holds the plugin name");
+    assert.match(card.at(-1), /^╰─+╯$/, "the card closes the block: nothing is drawn under it");
     assert.match(ref, /## Plain output and ASCII fallback/);
-    assert.match(ref, /at most three times/);
   });
 
   test(`${skill}: one progress line per step, with a bar that matches the counter`, () => {
@@ -146,27 +122,13 @@ for (const { plugin, skill, dir } of skills) {
     });
   });
 
-  test(`${skill}: bubble lines fit ${BUBBLE_TEXT} characters`, () => {
-    const ref = read(dir, "references/output-style.md");
-    const lines = (section(ref, "## Bubble lines") ?? "").split("\n").filter((l) => /^\s*- `/.test(l)).map((l) => l.match(/`([^`]+)`/)[1]);
-    assert.ok(lines.length >= 6, "list the allowed lines for each moment under '## Bubble lines'");
-    for (const line of lines) assert.ok(columns(line) <= BUBBLE_TEXT, `too long: ${line}`);
-  });
-
-  test(`${skill}: the stamp is small and claims nothing`, () => {
-    const [stamp] = fences(section(read(dir, "references/output-style.md"), "## Stamp") ?? "");
-    assert.ok(stamp, "the Stamp section needs a fenced drawing");
-    assert.ok(stamp.length <= 7, "at most 7 lines");
-    for (const line of stamp) assert.ok(columns(line) <= 30, `wider than 30 columns: ${line}`);
-    assert.doesNotMatch(stamp.join("\n"), STAMP_BANNED);
-  });
-
   test(`${skill}: the share card is at most 10 lines, with no URL`, () => {
     const [card] = fences(section(read(dir, "references/output-style.md"), "## Share card") ?? "");
     assert.ok(card, "the Share card section needs a fenced template");
     assert.ok(card.length <= 10, "at most 10 lines");
     assert.doesNotMatch(card.join("\n"), /https?:|www\.|xavier/i);
-    assert.match(card.join("\n"), /checked by \w+/);
+    assert.match(card[0], /^╭─+╮$/);
+    assert.match(card.at(-1), /^╰─+╯$/, "the card closes the block: no line under it");
   });
 }
 
@@ -178,14 +140,32 @@ test("no emoji inside a fenced block", () => {
   for (const [label, blocks] of drawn) for (const line of blocks.flat()) assert.doesNotMatch(line, EMOJI, `${label}: ${line}`);
 });
 
-test(`speech bubbles are at most ${BUBBLE_WIDTH} columns wide`, () => {
-  for (const [label, blocks] of drawn) {
-    for (const line of blocks.flat()) {
-      const at = [...line].findIndex((ch) => BOX.test(ch));
-      if (at < 8 || BOX.test(line.trimStart()[0])) continue; // a card or rule, not a bubble beside a character
-      assert.ok(columns(line) - at <= BUBBLE_WIDTH, `${label}: bubble is ${columns(line) - at} columns: ${line}`);
+test("no mascot character, speech bubble or sign-off in any styled file", () => {
+  const files = [
+    ["docs/terminal-style.md", styleDoc],
+    ["README.md", read("README.md")],
+    ...STYLED.map((plugin) => [`plugins/${plugin}/README.md`, read("plugins", plugin, "README.md")]),
+    ...skills.flatMap(({ dir }) => ["SKILL.md", "references/output-style.md"].map((file) => [join(dir, file), read(dir, file)])),
+  ];
+  for (const [label, text] of files) {
+    const name = text.match(CHARACTER_NAME);
+    assert.equal(name, null, `${label}: a character is named: "${name?.[0]}"`);
+    assert.doesNotMatch(text, /^## (Meet the crew|The crew|Bubble lines|Stamp)$/m, `${label}: a character section`);
+    assert.doesNotMatch(text, /speech bubble|sign-off line|rare line/i, `${label}: character vocabulary`);
+    for (const line of fences(text).flat()) {
+      assert.doesNotMatch(line, FACE, `${label}: a drawn face: ${line}`);
+      // A box that starts after other text on the line is a bubble beside a drawing; cards and rules start the line.
+      assert.doesNotMatch(line, /\S.*[╭╰]/, `${label}: a speech bubble: ${line}`);
     }
   }
+});
+
+test("a clean run is announced in plain words that claim nothing", () => {
+  const clean = section(styleDoc, "## The clean run");
+  assert.ok(clean, "docs/terminal-style.md needs a '## The clean run' section");
+  assert.match(clean, /one plain line/i);
+  assert.equal(fences(clean).length, 0, "the clean run has no drawing");
+  for (const quoted of clean.match(/`[^`]+`/g) ?? []) assert.doesNotMatch(quoted, CLEAN_RUN_BANNED);
 });
 
 test("a severity mark is always followed by its word", () => {
@@ -221,11 +201,11 @@ test("spend-review: the reference forbids restyling figures", () => {
   assert.match(rule, /Totals stay exact/i);
 });
 
-test("pr-review: gate results and questions are plain blocks, and the character stays out of the middle", () => {
+test("pr-review: gate results and questions are plain blocks", () => {
   const ref = read("plugins/pr-review/skills/pr-review/references/output-style.md");
   const gate = section(ref, "## Gate and questions");
   assert.ok(gate, "the reference needs a '## Gate and questions' section");
-  assert.match(gate, /never inside a bubble/i);
+  assert.match(gate, /never inside a card/i);
   assert.match(gate, /no emoji/i);
   const blocks = fences(gate);
   assert.ok(blocks.length >= 3, "show the two gate results and the question block");
@@ -235,33 +215,6 @@ test("pr-review: gate results and questions are plain blocks, and the character 
     assert.match(block[1], /^(GATE|QUESTION FOR YOU)  #/);
   }
   assert.match(section(ref, "## Plain zones") ?? "", /posted to GitHub/i);
-  assert.match(ref, /only at the start and at the end/i);
-});
-
-test("spend-review: the reference forbids restyling figures", () => {
-  const ref = read("plugins/spend-review/skills/spend-review/references/output-style.md");
-  const rule = section(ref, "## Figures are never restyled");
-  assert.ok(rule, "the reference needs a '## Figures are never restyled' section");
-  assert.match(rule, /character for character/i);
-  assert.match(rule, /no rounding/i);
-  assert.match(rule, /Totals stay exact/i);
-});
-
-test("pr-review: gate results and questions are plain blocks, and the character stays out of the middle", () => {
-  const ref = read("plugins/pr-review/skills/pr-review/references/output-style.md");
-  const gate = section(ref, "## Gate and questions");
-  assert.ok(gate, "the reference needs a '## Gate and questions' section");
-  assert.match(gate, /never inside a bubble/i);
-  assert.match(gate, /no emoji/i);
-  const blocks = fences(gate);
-  assert.ok(blocks.length >= 3, "show the two gate results and the question block");
-  for (const block of blocks) {
-    assert.match(block[0], /^=+$/, "a gate or question block opens with a rule of =");
-    assert.match(block.at(-1), /^=+$/, "and closes with one");
-    assert.match(block[1], /^(GATE|QUESTION FOR YOU)  #/);
-  }
-  assert.match(section(ref, "## Plain zones") ?? "", /posted to GitHub/i);
-  assert.match(ref, /only at the start and at the end/i);
 });
 
 test("agent-loops: the machine-read lines are documented as bare and are never decorated", () => {
@@ -282,5 +235,3 @@ test("agent-loops: the machine-read lines are documented as bare and are never d
     }
   }
 });
-
-
