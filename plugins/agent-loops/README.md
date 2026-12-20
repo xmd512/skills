@@ -32,6 +32,69 @@ $ scripts/agent-loop.sh --project 1 --owner xmd512 --repo xmd512/xavier.engineer
 Next ticket: https://github.com/xmd512/xavier.engineering/issues/10
 ```
 
+## Example chat output
+
+An illustrative run, written by hand to show the format. The board, tickets and pull requests are made up; this is not output from a real run. In a terminal the fenced parts are monospace and the rest is ordinary text. Ask for "plain" or "quiet" output to drop the header, the progress lines and the emoji.
+
+> Run agent-loops on the Web board for example/shop
+
+```text
+── agent-loops ─────────────────────────────────────────────────
+  target  Web board · example/shop
+    mode  opens PRs and moves cards; never merges or deploys
+    note  the ticket, the PR and the board are the memory
+```
+
+```text
+#42  Add CSV export to orders
+TPM ■───> SWE ■───> Reviewer □───> QA □───> Done □
+```
+
+`✓ 2/4  #42 SWE opened the PR (6 files, 9 tests)`
+
+PR opened: `<pr url for #57>`
+
+`✓ 3/4  #42 Reviewer approved the diff (2 findings fixed)`
+
+`✓ 4/4  #42 QA passed the running change (5 checks)`
+
+QA report posted on #57. Card moved to Done.
+
+```text
+#43  Show price with tax
+TPM ■───> SWE ■───> Reviewer □───> QA □───> Done □
+```
+
+`x 2/4  #43 SWE stopped (1 blocker)`
+
+#43 is Blocked: the ticket does not say which tax rate applies.
+
+```text
+Ticket   Title                    Moved to     PR    Note
+────────────────────────────────────────────────────────────────────────
+#42      Add CSV export to orders Done         #57   QA report posted
+#43      Show price with tax      Blocked      -     needs: the tax rate
+────────────────────────────────────────────────────────────────────────
+Done 1 · Blocked 1 · In Progress 0 · PRs opened 1
+Stopped: nothing else is workable.
+```
+
+```text
+── agent-loops ─────────────────────────────── 2026-12-20 ──
+agent-loops on shop: 1 of 2 to Done, 1 Blocked
+   board  2 tickets: 1 Done, 1 Blocked, 0 open
+     PRs  1 opened, 0 merged: merging is yours
+   marks  x 1 blocker  o 0 worth a look  * 1 clear
+     run  * x
+    time  38m
+── agent-loops ──────────────────────────── safe to share ──
+```
+
+Also:
+- Answer the tax-rate question on #43.
+
+Next: run `/pr-review` to merge #57
+
 ## What's inside
 - `skills/agent-loops/SKILL.md`: the loop
 - `references/`: setup, QA playbook, templates (ticket, PR, blocked comment, QA report), run mode, parallelism and token efficiency, CLI vs MCP, one file per host and planner

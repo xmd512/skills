@@ -70,6 +70,85 @@ Columns not found
 - errors: error-rate check skipped
 ```
 
+## Example chat output
+
+An illustrative run, written by hand to show the format. The figures are those of the synthetic fixture in the example above (`multi-team.csv`), not a real bill. In a terminal the fenced parts are monospace and the rest is ordinary text. Ask for "plain" or "quiet" output to drop the header, the progress lines and the emoji.
+
+> Where is our AI spend going? Here's the export: multi-team.csv
+
+```text
+── spend-review ────────────────────────────────────────────────
+  target  multi-team.csv (11 rows)
+    mode  read-only: local files, nothing uploaded
+    note  every figure comes from the data
+```
+
+`✓ 1/4  Located the export files (1 file)`
+
+`✓ 2/4  Read the header row and the cost unit (9 columns)`
+
+`✓ 3/4  Ran the analyzer (11 rows, 0 left out)`
+
+`o 4/4  Read the breakdowns and waste checks (2 worth a look, 2 not run)`
+
+Total: 146.63 USD · 2026-11-01 to 2026-11-03 (3 days with data)
+
+```text
+By team / project / key (column "team")
+                                         USD   Share
+platform  █████████████████░░░        131.25   89.5%
+support   █░░░░░░░░░░░░░░░░░░░         12.75    8.7%
+growth    ░░░░░░░░░░░░░░░░░░░░          2.63    1.8%
+────────────────────────────────────────────────────
+Total                                 146.63
+```
+
+```text
+By model (column "model")
+                                                USD   Share
+claude-opus-4    █████████████████░░░        124.85   85.1%
+claude-sonnet-4  █░░░░░░░░░░░░░░░░░░░         12.75    8.7%
+claude-haiku-4   ░░░░░░░░░░░░░░░░░░░░          6.40    4.4%
+gpt-4o-mini      ░░░░░░░░░░░░░░░░░░░░          2.63    1.8%
+───────────────────────────────────────────────────────────
+Total                                        146.63
+```
+
+👀 **worth a look** · model-tier: claude-opus-4 is a top-tier model with 124.85 USD (85.1% of spend), averaging 150 output tokens per request (short: at most 500).
+- Verify: whether a smaller tier handles these tasks.
+
+👀 **worth a look** · no-caching: claude-opus-4 read 0 cached tokens across 7,380,000 input tokens (6,000 per request), costing 124.85 USD.
+- Verify: whether these requests repeat a prefix that prompt caching could cover.
+
+Checks not run
+- runaway: needs more than 3 days with data
+- errors: needs errors
+
+Columns not found
+- use_case: spend by use case skipped
+- errors: error-rate check skipped
+
+```text
+── spend-review ────────────────────────────── 2026-12-20 ──
+spend-review on 1 export: 2 of 4 checks flagged
+    data  11 rows, 3 days with data
+  checks  2 flagged, 0 nothing flagged, 2 not run
+   marks  o 2 worth a look  ? 2 could not verify  * 0 clear
+     run  o o ? ?
+          o worth a look      model-tier
+          o worth a look      no-caching
+          ? could not verify  runaway
+          ? could not verify  errors
+    time  8s
+── spend-review ─────────────────────────── safe to share ──
+```
+
+Also:
+- Check whether the platform team's requests share a prefix worth caching.
+- Export more than 3 days, with an errors column, so the other two checks can run.
+
+Next: test a smaller model tier on the platform team's short-output requests
+
 ## What's inside
 - `skills/spend-review/SKILL.md`: the workflow
 - `references/`: provider export columns with sources, waste heuristics and thresholds, the policy template

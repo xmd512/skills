@@ -30,18 +30,22 @@ Open the report with this notice, before anything else:
 
 Then three parts, in this order:
 
-1. **Findings**, most severe first. Each finding has:
-   - **Severity and title:** `[blocker]`, `[should fix]` or `[worth a look]`, then a short title.
+1. **Findings**, grouped by area under a thin rule heading: areas with the most severe finding first, and most severe first inside an area. Each finding has:
+   - **Severity and title:** `🛑 blocker`, `⚠️ should fix` or `👀 worth a look` (the mark and the word, never the mark alone), then a short title.
    - **Where:** `path/to/file:line`, or the URL. When a finding compares two things, give both locations.
    - **Why it matters:** one line.
    - **Suggested fix:** the smallest change that closes it.
-2. **Could not verify**: everything that needs a dashboard, a vendor setting, a document or a person. One line each: what, and who or what can answer it. Typical here: whether GDPR applies at all (where the organisation and its users are), signed data processing agreements, the transfer mechanism each vendor relies on, vendor data-region settings, the breach response plan and who is on it, records of processing, whether a DPO or representative is needed or appointed, how fast requests are answered.
-3. **Summary table**, one row per area, with columns `Area | Status | Blocker | Should fix | Worth a look | Could not verify`. Status is `ok`, `findings`, `could not verify` or `not applicable`. Areas: Lawful basis per purpose · Consent before trackers · Request path (access, erasure, portability) · Processors and DPAs · International transfers · Retention · Data minimisation · Breach process · Records of processing · DPO or representative · Legitimate-interest claims.
+2. **Could not verify**, headed `❓ could not verify`: everything that needs a dashboard, a vendor setting, a document or a person. One line each: what, and who or what can answer it. Typical here: whether GDPR applies at all (where the organisation and its users are), signed data processing agreements, the transfer mechanism each vendor relies on, vendor data-region settings, the breach response plan and who is on it, records of processing, whether a DPO or representative is needed or appointed, how fast requests are answered.
+3. **Summary card**, once: the counts per severity, a run strip with one mark per area, and only the areas that are not clear named; then at most three next steps, the last line starting `Next:`. Areas: Lawful basis per purpose · Consent before trackers · Request path (access, erasure, portability) · Processors and DPAs · International transfers · Retention · Data minimisation · Breach process · Records of processing · DPO or representative · Legitimate-interest claims.
 
 **Severity:**
 - **blocker**: a person's right cannot be exercised in practice (deletion leaves their data in place, no export exists and no contact is given), non-essential tracking runs with no consent step at all, or special-category or children's data is processed with no stated basis.
 - **should fix**: a purpose with no stated lawful basis, a processor in the code that is not on any list, no retention period or deletion job, personal data in logs that is not needed there.
 - **worth a look**: a legitimate-interest claim with no balancing test on file, an expectation that depends on the organisation's size or location, or a duty whose trigger you cannot judge from code.
+
+## Output style
+
+Follow [references/output-style.md](references/output-style.md): an open header, one past-tense line per finished step (for example `✓ 2/5  Traced deletion, export and correction end to end (3 stores)`), the marks with their words, one summary card that is safe to share, and `Next:` as the last line. Styling never replaces or hides a required element, and output is never padded. If the user asks for plain, quiet or json-like output, drop the header, the progress lines and all emoji; the card collapses to its first line.
 
 ## Guard rails
 - **Read-only by default.** Do not edit code, copy, policies or settings unless the user asks; if they do, show the change before making it. Suggested wording is a draft for a lawyer to review, never final text.

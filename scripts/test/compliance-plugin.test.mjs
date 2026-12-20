@@ -68,8 +68,9 @@ test("README lists every skill and carries the disclaimer", () => {
   assert.match(readme, /## Example run/);
 });
 
-test("README example run has one summary row per privacy-policy-check area", () => {
+test("README example run has one mark per privacy-policy-check area in its run strip", () => {
   const areas = read("skills", "privacy-policy-check", "SKILL.md").match(/Areas: (.+)\./)[1].split(" · ");
-  const readme = read("README.md");
-  for (const area of areas) assert.ok(readme.includes(`| ${area} `), `example summary table is missing "${area}"`);
+  const strip = read("README.md").match(/^ +run  (.+)$/m);
+  assert.ok(strip, "the example card needs a run strip");
+  assert.equal(strip[1].trim().split(" ").length, areas.length, "one mark per area");
 });

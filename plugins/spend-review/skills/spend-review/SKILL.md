@@ -55,6 +55,14 @@ Keep the report short: tables and bullets, no figures beyond those in the analyz
 ## 5. Draft the governance policy (when asked, or offer it)
 Fill [references/policy-template.md](references/policy-template.md): owners, budgets per team, model tiers and approvals, caching defaults, alerts, monthly review. Tie each rule to a finding from step 4. Budget amounts are the user's decision: leave placeholders, or show observed spend as a reference point, labelled as such.
 
+## Output style
+
+Follow [references/output-style.md](references/output-style.md): an open header, one past-tense line per finished step, one summary card that is safe to share, and `Next:` as the last line.
+
+- **Report:** each breakdown as an aligned table with a bar beside the exact figure; likely waste as `👀 worth a look` items with the analyzer's evidence. A question for the user is plain text.
+- **Figures:** copy every amount, share and count character for character. No rounding, no added currency symbol, no bar in place of a number; totals stay exact. The card holds counts only: no amounts and no file names.
+- **Plain output:** if the user asks for plain, quiet or json-like output, drop the header, the progress lines and all emoji; the card collapses to its first line. Styling never replaces or hides a required element.
+
 ## Guard rails
 - Read-only. Don't change provider settings, keys or budgets; recommend and let the user act.
 - Don't name individual people from user or email columns in the summary unless asked; aggregate to team or key.

@@ -30,18 +30,22 @@ Open the report with this notice, before anything else:
 
 Then three parts, in this order:
 
-1. **Findings**, most severe first. Each finding has:
-   - **Severity and title:** `[blocker]`, `[should fix]` or `[worth a look]`, then a short title.
+1. **Findings**, grouped by area under a thin rule heading: areas with the most severe finding first, and most severe first inside an area. Each finding has:
+   - **Severity and title:** `🛑 blocker`, `⚠️ should fix` or `👀 worth a look` (the mark and the word, never the mark alone), then a short title.
    - **Where:** `path/to/file:line`, or the URL. When a finding compares two things, give both locations.
    - **Why it matters:** one line.
    - **Suggested fix:** the smallest change that closes it.
-2. **Could not verify**: everything that needs a dashboard, a vendor setting, a document or a person. One line each: what, and who or what can answer it. Typical here: real screen reader output, behaviour on real mobile devices and with voice control or switch access, contrast over images, video or gradients, caption and audio description quality, content that comes from a CMS or from users, third-party widgets and embeds.
-3. **Summary table**, one row per area, with columns `Area | Status | Blocker | Should fix | Worth a look | Could not verify`. Status is `ok`, `findings`, `could not verify` or `not applicable`. Areas: Automated checker · Keyboard and focus order · Focus visible and not obscured · Target size · Motion and auto-play · Contrast in all states · Forms · Headings and landmarks · Alt text · Zoom and reflow · Dragging · Authentication.
+2. **Could not verify**, headed `❓ could not verify`: everything that needs a dashboard, a vendor setting, a document or a person. One line each: what, and who or what can answer it. Typical here: real screen reader output, behaviour on real mobile devices and with voice control or switch access, contrast over images, video or gradients, caption and audio description quality, content that comes from a CMS or from users, third-party widgets and embeds.
+3. **Summary card**, once: the counts per severity, a run strip with one mark per area, and only the areas that are not clear named; then at most three next steps, the last line starting `Next:`. Areas: Automated checker · Keyboard and focus order · Focus visible and not obscured · Target size · Motion and auto-play · Contrast in all states · Forms · Headings and landmarks · Alt text · Zoom and reflow · Dragging · Authentication.
 
 **Severity:**
 - **blocker**: someone cannot complete a core task: a control that cannot be reached or operated by keyboard, a keyboard trap, a form field with no accessible name, a login whose only route is a puzzle or memory test, or one that blocks pasting and password managers with no other method.
 - **should fix**: a WCAG 2.2 Level A or AA failure that makes a task harder but not impossible: weak focus indicator, small targets, low contrast in one state, errors shown by colour alone.
 - **worth a look**: good practice beyond AA, a state you could only partly check, or a judgement call such as whether alt text says the right thing.
+
+## Output style
+
+Follow [references/output-style.md](references/output-style.md): an open header, one past-tense line per finished step (for example `✓ 2/5  Noted what the checker cannot judge (3 criteria)`), the marks with their words, one summary card that is safe to share, and `Next:` as the last line. Styling never replaces or hides a required element, and output is never padded. If the user asks for plain, quiet or json-like output, drop the header, the progress lines and all emoji; the card collapses to its first line.
 
 ## Guard rails
 - **Read-only by default.** Do not edit code, copy, policies or settings unless the user asks; if they do, show the change before making it. Suggested wording is a draft for a specialist to review, never final text.

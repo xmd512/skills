@@ -30,18 +30,22 @@ Open the report with this notice, before anything else:
 
 Then three parts, in this order:
 
-1. **Findings**, most severe first. Each finding has:
-   - **Severity and title:** `[blocker]`, `[should fix]` or `[worth a look]`, then a short title.
+1. **Findings**, grouped by area under a thin rule heading: areas with the most severe finding first, and most severe first inside an area. Each finding has:
+   - **Severity and title:** `🛑 blocker`, `⚠️ should fix` or `👀 worth a look` (the mark and the word, never the mark alone), then a short title.
    - **Where:** `path/to/file:line`, or the URL. When a finding compares two things, give both locations.
    - **Why it matters:** one line.
    - **Suggested fix:** the smallest change that closes it.
-2. **Could not verify**: everything that needs a dashboard, a vendor setting, a document or a person. One line each: what, and who or what can answer it. Typical here: vendor account settings for data retention and training, contract terms with model vendors, the evidence behind a performance claim (benchmarks, studies, customer data), whether people named in testimonials are real and agreed, what staff actually do in a manual review step.
-3. **Summary table**, one row per area, with columns `Area | Status | Blocker | Should fix | Worth a look | Could not verify`. Status is `ok`, `findings`, `could not verify` or `not applicable`. Areas: AI identifies as AI · AI-generated content labelled · Illustrative examples labelled · Claims that need evidence · Training and customer data statements · Human-review claims.
+2. **Could not verify**, headed `❓ could not verify`: everything that needs a dashboard, a vendor setting, a document or a person. One line each: what, and who or what can answer it. Typical here: vendor account settings for data retention and training, contract terms with model vendors, the evidence behind a performance claim (benchmarks, studies, customer data), whether people named in testimonials are real and agreed, what staff actually do in a manual review step.
+3. **Summary card**, once: the counts per severity, a run strip with one mark per area, and only the areas that are not clear named; then at most three next steps, the last line starting `Next:`. Areas: AI identifies as AI · AI-generated content labelled · Illustrative examples labelled · Claims that need evidence · Training and customer data statements · Human-review claims.
 
 **Severity:**
 - **blocker**: an agent is told to deny or hide that it is an AI, a statement about customer data or training is contradicted by the code, or a human-review promise has no review step behind it.
 - **should fix**: an AI agent that never says it is one, generated or simulated examples shown as if real, a numeric or absolute capability claim with no source in the repo.
 - **worth a look**: whether a label is required for this content and audience, vague claims ("AI-powered", "human-level"), or a disclosure that exists but is easy to miss: depends on jurisdiction; confirm.
+
+## Output style
+
+Follow [references/output-style.md](references/output-style.md): an open header, one past-tense line per finished step (for example `✓ 2/5  Collected statements about AI (3 statements)`), the marks with their words, one summary card that is safe to share, and `Next:` as the last line. Styling never replaces or hides a required element, and output is never padded. If the user asks for plain, quiet or json-like output, drop the header, the progress lines and all emoji; the card collapses to its first line.
 
 ## Guard rails
 - **Read-only by default.** Do not edit code, copy, policies or settings unless the user asks; if they do, show the change before making it. Suggested wording is a draft for a lawyer to review, never final text.

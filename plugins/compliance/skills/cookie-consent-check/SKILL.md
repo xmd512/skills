@@ -30,18 +30,22 @@ Open the report with this notice, before anything else:
 
 Then three parts, in this order:
 
-1. **Findings**, most severe first. Each finding has:
-   - **Severity and title:** `[blocker]`, `[should fix]` or `[worth a look]`, then a short title.
+1. **Findings**, grouped by area under a thin rule heading: areas with the most severe finding first, and most severe first inside an area. Each finding has:
+   - **Severity and title:** `🛑 blocker`, `⚠️ should fix` or `👀 worth a look` (the mark and the word, never the mark alone), then a short title.
    - **Where:** `path/to/file:line`, or the URL. When a finding compares two things, give both locations.
    - **Why it matters:** one line.
    - **Suggested fix:** the smallest change that closes it.
-2. **Could not verify**: everything that needs a dashboard, a vendor setting, a document or a person. One line each: what, and who or what can answer it. Typical here: tags configured inside a tag manager or CMP dashboard, what a vendor script does after it loads, server-side tagging, geo-targeting rules that show different banners by region, and any runtime behaviour when no browser was available.
-3. **Summary table**, one row per area, with columns `Area | Status | Blocker | Should fix | Worth a look | Could not verify`. Status is `ok`, `findings`, `could not verify` or `not applicable`. Areas: Set before consent · Banner choices · Reject as easy as accept · Pre-ticked boxes · Consent stored · Consent revocable · Categories match scripts · Global Privacy Control.
+2. **Could not verify**, headed `❓ could not verify`: everything that needs a dashboard, a vendor setting, a document or a person. One line each: what, and who or what can answer it. Typical here: tags configured inside a tag manager or CMP dashboard, what a vendor script does after it loads, server-side tagging, geo-targeting rules that show different banners by region, and any runtime behaviour when no browser was available.
+3. **Summary card**, once: the counts per severity, a run strip with one mark per area, and only the areas that are not clear named; then at most three next steps, the last line starting `Next:`. Areas: Set before consent · Banner choices · Reject as easy as accept · Pre-ticked boxes · Consent stored · Consent revocable · Categories match scripts · Global Privacy Control.
 
 **Severity:**
 - **blocker**: non-essential cookies, storage or third-party tracking requests happen before any choice, or keep happening after the visitor rejects.
 - **should fix**: rejecting takes more steps than accepting, optional categories are pre-ticked, there is no way to change the choice later, a script is filed under the wrong category, the choice is not remembered.
 - **worth a look**: whether a given cookie counts as strictly necessary, whether analytics needs consent here, whether Global Privacy Control must be honoured for these visitors: depends on jurisdiction; confirm.
+
+## Output style
+
+Follow [references/output-style.md](references/output-style.md): an open header, one past-tense line per finished step (for example `✓ 2/5  Found the consent gate and what waits for it (3 of 3)`), the marks with their words, one summary card that is safe to share, and `Next:` as the last line. Styling never replaces or hides a required element, and output is never padded. If the user asks for plain, quiet or json-like output, drop the header, the progress lines and all emoji; the card collapses to its first line.
 
 ## Guard rails
 - **Read-only by default.** Do not edit code, copy, policies or settings unless the user asks; if they do, show the change before making it. Suggested wording is a draft for a lawyer to review, never final text.

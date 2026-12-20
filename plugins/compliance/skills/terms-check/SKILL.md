@@ -30,18 +30,22 @@ Open the report with this notice, before anything else:
 
 Then three parts, in this order:
 
-1. **Findings**, most severe first. Each finding has:
-   - **Severity and title:** `[blocker]`, `[should fix]` or `[worth a look]`, then a short title.
+1. **Findings**, grouped by area under a thin rule heading: areas with the most severe finding first, and most severe first inside an area. Each finding has:
+   - **Severity and title:** `🛑 blocker`, `⚠️ should fix` or `👀 worth a look` (the mark and the word, never the mark alone), then a short title.
    - **Where:** `path/to/file:line`, or the URL. When a finding compares two things, give both locations.
    - **Why it matters:** one line.
    - **Suggested fix:** the smallest change that closes it.
-2. **Could not verify**: everything that needs a dashboard, a vendor setting, a document or a person. One line each: what, and who or what can answer it. Typical here: settings in the payment provider's dashboard (refund rules, trial length, dunning, tax), whether a clause is enforceable where your customers are, what a sales contract or order form overrides, whether past changes were actually notified.
-3. **Summary table**, one row per area, with columns `Area | Status | Blocker | Should fix | Worth a look | Could not verify`. Status is `ok`, `findings`, `could not verify` or `not applicable`. Areas: Pricing, refunds and cancellation · Acceptance and linking · Liability and warranty · Governing law and disputes · Acceptable use · IP and user content · Termination · Changes to the terms · Effective date and links.
+2. **Could not verify**, headed `❓ could not verify`: everything that needs a dashboard, a vendor setting, a document or a person. One line each: what, and who or what can answer it. Typical here: settings in the payment provider's dashboard (refund rules, trial length, dunning, tax), whether a clause is enforceable where your customers are, what a sales contract or order form overrides, whether past changes were actually notified.
+3. **Summary card**, once: the counts per severity, a run strip with one mark per area, and only the areas that are not clear named; then at most three next steps, the last line starting `Next:`. Areas: Pricing, refunds and cancellation · Acceptance and linking · Liability and warranty · Governing law and disputes · Acceptable use · IP and user content · Termination · Changes to the terms · Effective date and links.
 
 **Severity:**
 - **blocker**: the terms and the product contradict each other on money or cancellation (a refund window, a price, a renewal rule), or users are never shown the terms at the point they are said to accept them.
 - **should fix**: a usual section is missing or empty, a link is broken, the effective date is missing, acceptance is not recorded.
 - **worth a look**: a clause whose effect depends on jurisdiction or on consumer versus business customers, or wording a lawyer should read.
+
+## Output style
+
+Follow [references/output-style.md](references/output-style.md): an open header, one past-tense line per finished step (for example `✓ 2/5  Traced prices, refunds and cancellation in code (3 flows)`), the marks with their words, one summary card that is safe to share, and `Next:` as the last line. Styling never replaces or hides a required element, and output is never padded. If the user asks for plain, quiet or json-like output, drop the header, the progress lines and all emoji; the card collapses to its first line.
 
 ## Guard rails
 - **Read-only by default.** Do not edit code, copy, policies or settings unless the user asks; if they do, show the change before making it. Suggested wording is a draft for a lawyer to review, never final text.

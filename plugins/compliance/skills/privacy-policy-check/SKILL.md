@@ -32,18 +32,22 @@ Open the report with this notice, before anything else:
 
 Then three parts, in this order:
 
-1. **Findings**, most severe first. Each finding has:
-   - **Severity and title:** `[blocker]`, `[should fix]` or `[worth a look]`, then a short title.
+1. **Findings**, grouped by area under a thin rule heading: areas with the most severe finding first, and most severe first inside an area. Each finding has:
+   - **Severity and title:** `🛑 blocker`, `⚠️ should fix` or `👀 worth a look` (the mark and the word, never the mark alone), then a short title.
    - **Where:** `path/to/file:line`, or the URL. When a finding compares two things, give both locations.
    - **Why it matters:** one line.
    - **Suggested fix:** the smallest change that closes it.
-2. **Could not verify**: everything that needs a dashboard, a vendor setting, a document or a person. One line each: what, and who or what can answer it. Typical here: vendor dashboard settings (retention, IP anonymisation, data region), signed contracts, tags inside a tag manager, what a vendor's script collects once loaded, what the hosting platform logs and whether analytics is switched on in its dashboard, which provider hosts a mailbox the site sends people to, whether the mailbox in the policy is monitored, whether a service the policy describes runs in another system.
-3. **Summary table**, one row per area, with columns `Area | Status | Blocker | Should fix | Worth a look | Could not verify`. Status is `ok`, `findings`, `could not verify` or `not applicable`. Areas: Scope · Data collected · Vendors and third parties · Cookies and storage · Retention · Legal basis · Rights and contact · Effective date · Children's data · International transfers · Security and other promises.
+2. **Could not verify**, headed `❓ could not verify`: everything that needs a dashboard, a vendor setting, a document or a person. One line each: what, and who or what can answer it. Typical here: vendor dashboard settings (retention, IP anonymisation, data region), signed contracts, tags inside a tag manager, what a vendor's script collects once loaded, what the hosting platform logs and whether analytics is switched on in its dashboard, which provider hosts a mailbox the site sends people to, whether the mailbox in the policy is monitored, whether a service the policy describes runs in another system.
+3. **Summary card**, once: the counts per severity, a run strip with one mark per area, and only the areas that are not clear named; then at most three next steps, the last line starting `Next:`. Areas: Scope · Data collected · Vendors and third parties · Cookies and storage · Retention · Legal basis · Rights and contact · Effective date · Children's data · International transfers · Security and other promises.
 
 **Severity:**
 - **blocker**: the policy says the opposite of what the code does (for example "we do not use tracking" while a tracker loads), or a vendor that receives personal data is not disclosed at all.
 - **should fix**: a real gap with a clear fix: a vendor listed that is no longer used, a data type collected but not mentioned, no retention period, a missing effective date.
 - **worth a look**: wording that is vague, a rule that depends on jurisdiction, or a judgement call someone should make.
+
+## Output style
+
+Follow [references/output-style.md](references/output-style.md): an open header, one past-tense line per finished step (for example `✓ 2/7  Settled which services the policy covers (3 services)`), the marks with their words, one summary card that is safe to share, and `Next:` as the last line. Styling never replaces or hides a required element, and output is never padded. If the user asks for plain, quiet or json-like output, drop the header, the progress lines and all emoji; the card collapses to its first line.
 
 ## Guard rails
 - **Read-only by default.** Do not edit code, copy, policies or settings unless the user asks; if they do, show the change before making it. Suggested wording is a draft for a lawyer to review, never final text.

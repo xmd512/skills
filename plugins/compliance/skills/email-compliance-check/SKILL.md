@@ -30,18 +30,22 @@ Open the report with this notice, before anything else:
 
 Then three parts, in this order:
 
-1. **Findings**, most severe first. Each finding has:
-   - **Severity and title:** `[blocker]`, `[should fix]` or `[worth a look]`, then a short title.
+1. **Findings**, grouped by area under a thin rule heading: areas with the most severe finding first, and most severe first inside an area. Each finding has:
+   - **Severity and title:** `🛑 blocker`, `⚠️ should fix` or `👀 worth a look` (the mark and the word, never the mark alone), then a short title.
    - **Where:** `path/to/file:line`, or the URL. When a finding compares two things, give both locations.
    - **Why it matters:** one line.
    - **Suggested fix:** the smallest change that closes it.
-2. **Could not verify**: everything that needs a dashboard, a vendor setting, a document or a person. One line each: what, and who or what can answer it. Typical here: SPF, DKIM and DMARC records and alignment, the email provider's own suppression and unsubscribe settings, lists imported or bought outside the code, whether the postal address is valid, whether unsubscribe requests are handled within the time each law allows, mailbox providers' current bulk-sender rules.
-3. **Summary table**, one row per area, with columns `Area | Status | Blocker | Should fix | Worth a look | Could not verify`. Status is `ok`, `findings`, `could not verify` or `not applicable`. Areas: Unsubscribe link · List-Unsubscribe header · Sender identity and postal address · Consent record · Transactional vs marketing · Suppression list · SPF, DKIM, DMARC (to verify).
+2. **Could not verify**, headed `❓ could not verify`: everything that needs a dashboard, a vendor setting, a document or a person. One line each: what, and who or what can answer it. Typical here: SPF, DKIM and DMARC records and alignment, the email provider's own suppression and unsubscribe settings, lists imported or bought outside the code, whether the postal address is valid, whether unsubscribe requests are handled within the time each law allows, mailbox providers' current bulk-sender rules.
+3. **Summary card**, once: the counts per severity, a run strip with one mark per area, and only the areas that are not clear named; then at most three next steps, the last line starting `Next:`. Areas: Unsubscribe link · List-Unsubscribe header · Sender identity and postal address · Consent record · Transactional vs marketing · Suppression list · SPF, DKIM, DMARC (to verify).
 
 **Severity:**
 - **blocker**: marketing mail has no working way to opt out, or a send path mails people who have unsubscribed.
 - **should fix**: no one-click List-Unsubscribe headers, no postal address or clear sender in marketing mail, no record of how and when someone subscribed, promotional content inside transactional mail, a pre-ticked subscription box.
 - **worth a look**: whether a message counts as marketing, whether existing customers may be mailed without a fresh opt-in, how long consent stays valid: depends on jurisdiction; confirm.
+
+## Output style
+
+Follow [references/output-style.md](references/output-style.md): an open header, one past-tense line per finished step (for example `✓ 2/5  Traced a subscription from form to record (3 forms)`), the marks with their words, one summary card that is safe to share, and `Next:` as the last line. Styling never replaces or hides a required element, and output is never padded. If the user asks for plain, quiet or json-like output, drop the header, the progress lines and all emoji; the card collapses to its first line.
 
 ## Guard rails
 - **Read-only by default.** Do not edit code, copy, policies or settings unless the user asks; if they do, show the change before making it. Suggested wording is a draft for a lawyer to review, never final text.

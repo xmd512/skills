@@ -120,3 +120,11 @@ Do this when a PR needs their decision, a run stops early, and when it finishes.
 Run the default branch's checks once everything is merged, and confirm any deploy. If the repo tracks a board, move the cards.
 
 Report one table: PR → merged / needs you (with the exact question) / failed, then what was not verified.
+
+## Output style
+
+Follow [references/output-style.md](references/output-style.md): an open header, one past-tense line per finished step, one summary card that is safe to share, and `Next:` as the last line.
+
+- **Plan and result:** the merge plan and the final report are aligned tables (order, PR, title, closes, status; then merged / needs you / failed with the exact question).
+- **Gate and questions:** every gate result and every question for the user is its own block between two rules of `=`, in plain words, with no emoji or mark. Text posted to GitHub and command output are never styled.
+- **Plain output:** if the user asks for plain, quiet or json-like output, drop the header, the progress lines and all emoji; the card collapses to its first line. Styling never replaces or hides a required element.

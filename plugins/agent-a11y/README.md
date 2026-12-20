@@ -66,6 +66,59 @@ Agent-readiness audit: https://xavier.engineering/
 Score: 14/14 (100%) · critical: all pass
 ```
 
+## Example chat output
+
+An illustrative run, written by hand to show the format. The site and the results are made up; this is not output from a real audit. In a terminal the fenced parts are monospace and the rest is ordinary text. Ask for "plain" or "quiet" output to drop the header, the progress lines and the emoji.
+
+> Is https://example.com ready for AI agents?
+
+```text
+── agent-a11y ──────────────────────────────────────────────────
+  target  https://example.com/
+    mode  audit, read-only: GET requests only
+    note  every finding carries its URL and its evidence
+```
+
+`x 9/9  Ran all nine checks at once (3 FAIL, 1 blocker)`
+
+```text
+[PASS] robots.txt allows AI crawlers (critical)
+       https://example.com/robots.txt
+       no AI crawler is blocked at /
+[FAIL] /llms.txt (critical)
+       https://example.com/llms.txt
+       200 with content-type text/html: the site's catch-all page
+       Fix: serve a text file with an H1, a summary and links
+       (/llms-full.txt and the markdown twins print here)
+[WARN] JSON-LD entities (critical)
+       https://example.com/
+       1 node: Organization; no WebSite
+       Fix: add a WebSite node with name and url to the @graph
+       (four more checks follow in the same shape)
+```
+
+```text
+Score: 7.5/13 (58%) · critical: 1 failing
+```
+
+```text
+── agent-a11y ──────────────────────────────── 2026-12-20 ──
+agent-a11y: 3 FAIL, 1 critical
+  checks  3 PASS  2 WARN  3 FAIL  0 NOT CHECKED  1 skipped
+   score  7.5 of 13 (58%)
+   marks  x 1 blocker  ! 2 should fix  o 2 worth a look
+          ? 1 could not verify  * 3 clear
+     run  * x ! ! o * * o ?
+    time  12s
+── agent-a11y ───────────────────────────── safe to share ──
+```
+
+Also:
+- Add a WebSite node to the JSON-LD `@graph`.
+- Add markdown twins: `<page>.md` and `Accept: text/markdown`.
+
+Next: serve `/llms.txt` as text with an H1, a summary and links, then run the audit again
+
 ## What's inside
 - `skills/agent-a11y/SKILL.md`: the two modes, the check table and the guard rails
 - `references/checks.md`: the rule, scoring and fix for each check
