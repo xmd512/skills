@@ -2,7 +2,7 @@
 
 Each check: what to request, how to judge it, and the fix. `scripts/audit.mjs` implements all of them; use this file when judging pasted content by hand.
 
-**Catch-all trap:** many SPAs and CDNs answer *any* path with `200` + `index.html`. A `/llms.txt`, `/robots.txt`, `/sitemap.xml` or `.md` response whose content-type is `text/html` or whose body starts with `<!doctype html` does **not** exist.
+**Catch-all trap:** many SPAs and CDNs answer *any* path with `200` + `index.html`. A `/llms.txt`, `/sitemap.xml` or `.md` response whose content-type is `text/html` or whose body starts with `<!doctype html` does **not** exist. `robots.txt` is judged by its body alone: it does not exist only if the body is markup (starts with `<`), whatever the content-type says.
 
 ## 1. robots.txt allows AI crawlers (critical)
 - `GET /robots.txt`. Missing (4xx) → WARN (crawlers default to allowed, but you lose the chance to name them and point to the sitemap). 5xx or unreachable → FAIL (crawlers must assume complete disallow).
@@ -26,11 +26,13 @@ Each check: what to request, how to judge it, and the fix. `scripts/audit.mjs` i
 
 ## 2. /llms.txt (critical)
 - Spec: https://llmstxt.org. Plain text/markdown at the site root.
-- PASS: first line is an H1 (`# Site name`), followed by a `>` summary and `##` sections of `- [Title](url): description` links. WARN: present but no H1 or no links. FAIL: missing or HTML.
+- PASS: first line is an H1 (`# Site name`) and there is at least one `[Title](url)` link. WARN: present but no H1 or no links. FAIL: missing or HTML.
+- Recommended: a `>` summary and `##` sections of `- [Title](url): description` links.
 - Good practice: link to the markdown twins, mention the MCP endpoint and llms-full.txt, keep it under ~10 KB.
 
 ## 3. JSON-LD entities (critical)
-- Find every `<script type="application/ld+json">` (attribute order and quoting vary). Parse each; flatten arrays and `@graph`; `@type` may be an array.
+- Ignore anything inside HTML comments (this applies to checks 4, 5 and 7 too).
+- Find every `<script type="application/ld+json">` (attribute order and quoting vary). Parse each; flatten arrays and `@graph`; `@type` may be an array. Count entities declared inline too (`WebSite.publisher`). A `Person` counts as the organization only if there is no organization type.
 - FAIL: none, or any block fails to parse. WARN: no `Organization` (or subtype such as `LocalBusiness`, `ProfessionalService`; `Person` for personal sites) or no `WebSite`, or either lacks `name`/`url`. PASS otherwise.
 - Fix: one `@graph` per page with stable `@id`s: `{url}/#organization`, `{url}/#website`, and a `WebPage` that references both (`isPartOf`, `about`/`publisher`). Add `Service`, `Article`, `FAQPage`, `BreadcrumbList` where the page really has that content. Never add fields you can't support (ratings, reviews, prices).
 
@@ -51,13 +53,13 @@ Each check: what to request, how to judge it, and the fix. `scripts/audit.mjs` i
 - Fix: one renderer per page kind, from the content source; a rewrite for `.md` and the Accept header; `Vary: Accept`.
 
 ## 8. sitemap.xml with lastmod
-- Use the `Sitemap:` line in robots.txt, else `/sitemap.xml`. A `<sitemapindex>` → follow its first child.
+- Use the `Sitemap:` line in robots.txt, else `/sitemap.xml`. A `<sitemapindex>` → follow its first child (`<loc>` may be wrapped in CDATA; the child may be gzipped).
 - PASS: every `<url>` has `<lastmod>`. WARN: some do. FAIL: missing, HTML, or no `<url>`.
 - `lastmod` should change only when the content does (drive it from a content "updated" date, not the build time).
 
 ## 9. MCP endpoint (optional)
 - `POST /mcp` with `content-type: application/json` and `accept: application/json, text/event-stream`, body `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"audit","version":"0"}}}`. Carry any `mcp-session-id` header, send `notifications/initialized`, then `tools/list`. Responses may be JSON or SSE (`data: {...}` lines).
-- No JSON-RPC answer (404/405/HTML) → SKIP, not scored. initialize error → FAIL. initialize OK but tools/list fails → WARN. PASS: list the tool names.
+- No JSON-RPC answer (404/405/HTML) → SKIP, not scored. initialize error → FAIL. initialize OK but tools/list fails → WARN. PASS: list the tool names (with a `nextCursor`, say "at least N").
 - Every tool on a public endpoint should be read-only (`readOnlyHint: true`, `destructiveHint: false`).
 
 ## Scoring

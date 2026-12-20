@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import {
   CRITICAL_CRAWLERS,
   audit,
@@ -260,4 +262,62 @@ test("audit probes the redirected origin and decodes sitemap index URLs", async 
   await audit("https://e.com/");
   assert.ok(seen.includes("POST https://www.e.com/mcp"), seen.join("\n"));
   assert.ok(seen.includes("GET https://www.e.com/p.xml?a=1&b=2"), seen.join("\n"));
+});
+
+test("commented-out markup is ignored", () => {
+  const words = Array.from({ length: 80 }, (_, i) => `word${i}`).join(" ");
+  assert.equal(checkNoindex(res('<!-- <meta name="robots" content="noindex"> -->', { type: "text/html" })).status, "pass");
+  assert.equal(checkJsonLd(`<!-- ${ld({ "@type": "WebSite", name: "E", url: "https://e.com" })} -->`).status, "fail");
+  assert.equal(checkVisibleText(`<body><!-- <h1>x</h1> <p>${words}</p> --></body>`).status, "fail");
+  assert.equal(markdownTwinUrl("https://e.com/", '<!-- <link rel="alternate" type="text/markdown" href="/old.md"> -->'), "https://e.com/index.md");
+  // "<!--" inside a script string is not a comment
+  assert.equal(checkNoindex(res('<script>a="<!--"</script><meta name="robots" content="noindex"><!-- x -->', { type: "text/html" })).status, "fail");
+});
+
+test("robots.txt is judged by its body, not by a wrong text/html content-type", () => {
+  assert.equal(checkRobots(res("User-agent: GPTBot\nDisallow: /\n", { type: "text/html" })).status, "fail");
+  assert.equal(checkRobots(res("<!-- built -->\n<!doctype html><p>x</p>", { type: "text/html" })).status, "warn");
+});
+
+test("JSON-LD prefers an Organization over an earlier Person, and sees inline entities", () => {
+  const site = { "@type": "WebSite", name: "E", url: "https://e.com" };
+  const org = { "@type": "Organization", name: "E", url: "https://e.com" };
+  assert.equal(checkJsonLd(ld({ "@graph": [{ "@type": "Person", name: "A" }, org, site] })).status, "pass");
+  assert.equal(checkJsonLd(ld({ ...site, publisher: org })).status, "pass");
+  // an inline stub must not outrank the complete top-level entity
+  assert.equal(checkJsonLd(ld({ "@graph": [{ "@type": "WebPage", publisher: { "@type": "Organization", name: "E" } }, org, site] })).status, "pass");
+  assert.equal(checkJsonLd(ld({ "@type": "Person", name: "A", url: "https://e.com", mainEntityOfPage: site })).status, "pass");
+});
+
+const mockSite = (t, routes, seen = []) =>
+  t.mock.method(globalThis, "fetch", async (input) => {
+    const url = new URL(input);
+    seen.push(url.href);
+    const r = new Response(routes[url.pathname] ?? "", { status: 200 });
+    Object.defineProperty(r, "url", { value: url.href });
+    return r;
+  });
+const URLSET = "<urlset><url><loc>https://e.com/</loc><lastmod>2026-01-01</lastmod></url></urlset>";
+
+test("audit follows a sitemap index whose URLs are wrapped in CDATA", async (t) => {
+  mockSite(t, { "/sitemap.xml": "<sitemapindex><sitemap><loc><![CDATA[https://e.com/p.xml?a=1&b=2]]></loc></sitemap></sitemapindex>", "/p.xml": URLSET });
+  assert.equal((await audit("https://e.com/")).find((c) => c.id === "sitemap").status, "pass");
+});
+
+test("audit reads a gzipped child sitemap", async (t) => {
+  mockSite(t, { "/sitemap.xml": "<sitemapindex><sitemap><loc>https://e.com/p.xml.gz</loc></sitemap></sitemapindex>", "/p.xml.gz": gzipSync(URLSET) });
+  assert.equal((await audit("https://e.com/")).find((c) => c.id === "sitemap").status, "pass");
+});
+
+test("MCP says when tools/list has more pages", () => {
+  const init = res('{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"e"}}}', { type: "application/json" });
+  const tools = res('{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"a"}],"nextCursor":"x"}}', { type: "application/json" });
+  assert.match(checkMcp(init, tools).evidence, /at least 1 tools \(more pages\)/);
+});
+
+test("the Next.js reference proxy matcher skips only the agent routes, not pages that share a prefix", () => {
+  const doc = readFileSync(new URL("../../references/nextjs.md", import.meta.url), "utf8");
+  const matcher = new RegExp(`^${JSON.parse(doc.match(/matcher: \[(".*")\]/)[1])}$`);
+  for (const p of ["/llms-txt-guide.md", "/mcp-server", "/pricing"]) assert.ok(matcher.test(p), p);
+  for (const p of ["/mcp", "/llms.txt", "/llms-full.txt", "/robots.txt", "/md/index"]) assert.ok(!matcher.test(p), p);
 });
