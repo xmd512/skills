@@ -30,12 +30,20 @@ export function dependencies(body = "") {
   const lines = body.split(/\r?\n/);
   const line = lines.find((l) => /^\s*(?:[-*]\s+)?\*{0,2}depends on\b/i.test(l)) ?? lines.find((l) => /depends on/i.test(l));
   if (!line) return [];
-  const value = line
-    .replace(/^.*?depends on\b[\s:*]*/i, "")
+  let written = line.replace(/^.*?depends on\b[\s:*]*/i, "");
+  if (!written.trim()) {
+    // "## Depends on" or "**Depends on:**" with the list underneath.
+    const rest = lines.slice(lines.indexOf(line) + 1);
+    while (rest.length && !rest[0].trim()) rest.shift();
+    const end = rest.findIndex((l) => !/^\s*(?:[-*]|\d+\.)\s/.test(l));
+    written = rest.slice(0, end === -1 ? rest.length : end).join(" ").replace(/^\s*[-*]\s+/, "");
+  }
+  const value = written
     .split(/\brelated\b\**:/i)[0]
     .replace(/\([^)]*\b(?:not|doesn't) (?:wait|depend)[^)]*\)/gi, "");
   if (/^none\b/i.test(value)) return [];
-  return [...value.matchAll(/#(\d+)/g)].map((m) => Number(m[1]));
+  // "#12" → 12; a Jira or Linear key like "PROJ-12" stays a string.
+  return [...value.matchAll(/#(\d+)|\b([A-Z][A-Z0-9]+-\d+)\b/g)].map((m) => (m[1] ? Number(m[1]) : m[2]));
 }
 
 /** Unchecked boxes under an "Inputs required" heading mean the human still owes something. */
@@ -85,6 +93,7 @@ export function normalise(exported, { statusField = "Status" } = {}) {
   return items.map((i) => ({
     id: i.id,
     number: i.number ?? i.content?.number ?? null,
+    key: i.key ?? null,
     repo: i.repo ?? i.content?.repository ?? null,
     title: i.title ?? i.content?.title ?? "",
     url: i.url ?? i.content?.url ?? null,
@@ -123,6 +132,9 @@ const inRepo = (item, repo) => !repo || !item.repo || item.repo.toLowerCase() ==
  */
 export function pickNext(items, { states = DEFAULT_STATES, skipLabels = ["epic"], repo = null, exclude = [], unmerged = new Map(), considered = new Set() } = {}) {
   const byKey = new Map(items.filter((i) => i.number != null).map((i) => [keyOf(i.repo, i.number), i]));
+  for (const i of items) if (i.key) byKey.set(i.key, i);
+  const find = (item, ref) => byKey.get(typeof ref === "string" ? ref : keyOf(item.repo, ref));
+  const label = (ref) => (typeof ref === "string" ? ref : `#${ref}`);
   const finished = (dep) => dep.status === states.inProduction || (dep.status === states.done && !unmerged.has(dep.number));
   const skipped = [];
   for (const item of items) {
@@ -142,11 +154,12 @@ export function pickNext(items, { states = DEFAULT_STATES, skipLabels = ["epic"]
       continue;
     }
     const open = dependencies(item.body).filter((n) => {
-      const dep = byKey.get(keyOf(item.repo, n));
-      return dep && !finished(dep);
+      const dep = find(item, n);
+      // A number that isn't on the board is ignored; a key we can't find blocks, so nothing starts early.
+      return dep ? !finished(dep) : typeof n === "string";
     });
     if (open.length) {
-      const why = (n) => (byKey.get(keyOf(item.repo, n)).status === states.done ? `#${n} (PR #${unmerged.get(n)} not merged)` : `#${n}`);
+      const why = (n) => (find(item, n)?.status === states.done ? `${label(n)} (PR #${unmerged.get(find(item, n).number)} not merged)` : label(n));
       skipped.push({ number: item.number, reason: `waiting on ${open.map(why).join(", ")}` });
       continue;
     }

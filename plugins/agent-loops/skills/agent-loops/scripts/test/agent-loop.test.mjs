@@ -183,3 +183,16 @@ test("--parallel keeps its worktrees out of the repo's commits", () => {
   run();
   assert.equal(readFileSync(join(dir, ".git", "info", "exclude"), "utf8").match(/^\.worktrees\/$/gm).length, 1);
 });
+
+test("--cloud stops once maxParallel tickets are In Progress", () => {
+  const dir = cloudDir();
+  const items = [1, 2, 3].map((n) => ({ status: "In Progress", content: { number: n, type: "Issue", repository: "o/r" } }));
+  items.push({ status: "Backlog", content: { number: 4, type: "Issue", title: "T4", repository: "o/r", body: "" } });
+  writeFileSync(join(dir, "board.json"), JSON.stringify({ items }));
+  writeFileSync(join(dir, "gh"), `#!/bin/sh\ncase "$*" in "project item-list"*) cat "${join(dir, "board.json")}" ;; "pr list"*) echo "[]" ;; *) echo ITEM ;; esac\n`);
+  writeFileSync(join(dir, "claude"), claudeStub);
+  for (const name of ["gh", "claude"]) chmodSync(join(dir, name), 0o755);
+  const r = spawnSync("bash", [runner, "--project", "1", "--owner", "o", "--repo", "o/r", "--cloud"], { cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}` } });
+  assert.equal(r.status, 3, r.stdout + r.stderr);
+  assert.match(r.stdout, /maxParallel/);
+});

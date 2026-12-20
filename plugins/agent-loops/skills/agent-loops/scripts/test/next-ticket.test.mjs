@@ -227,3 +227,17 @@ test("In Production counts as finished whatever PRs are open", () => {
   const items = normalise({ items: [item(1, "In Production"), item(2, "Backlog", { deps: "#1" })] });
   assert.equal(pickNext(items, { unmerged: new Map([[1, 7]]) }).next.number, 2);
 });
+
+test("dependencies listed under a heading or a bare label are read", () => {
+  assert.deepEqual(dependencies("## Depends on\n\n- #12\n- #14\n\n## Goal\n- #99"), [12, 14]);
+  assert.deepEqual(dependencies("**Depends on:**\n- #3\nThen #4"), [3]);
+  assert.deepEqual(dependencies("**Depends on:** none\n- #5"), []);
+});
+
+test("a planner key blocks until that ticket is finished, even if it isn't on the board", () => {
+  const ticket = (number, status, body = "") => ({ number, key: `PROJ-${number}`, status, type: "Issue", title: "t", body, labels: [] });
+  const waiting = ticket(2, "Backlog", "Depends on: PROJ-1");
+  assert.equal(pickNext(normalise([ticket(1, "In Progress"), waiting])).next, null);
+  assert.equal(pickNext(normalise([waiting])).next, null);
+  assert.equal(pickNext(normalise([ticket(1, "Done"), waiting])).next.number, 2);
+});

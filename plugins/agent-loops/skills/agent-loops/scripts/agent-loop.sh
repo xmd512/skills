@@ -90,6 +90,20 @@ if [ -z "$tickets" ]; then
   if [ "$count" -ge "$limit" ]; then echo "Board has $limit+ items; dependencies may be cut off. Archive done items first." >&2; exit 1; fi
   # A Done dependency still waits while its PR is open.
   gh pr list --repo "$repo" --state open --limit 1000 --json number,body,closingIssuesReferences > "$open_prs"
+  # Cloud dispatch returns at once, so a loop would otherwise start a paid
+  # session for every Backlog ticket. In Progress cards count against maxParallel.
+  if [ "$cloud" -eq 1 ]; then
+    free="$(node -e '
+      const fs = require("fs");
+      const [board, config, repo] = process.argv.slice(1);
+      const c = fs.existsSync(config) ? JSON.parse(fs.readFileSync(config, "utf8")) : {};
+      const running = JSON.parse(fs.readFileSync(board, "utf8")).items.filter(
+        (i) => i.status === ((c.states || {}).inProgress || "In Progress") && (i.content?.repository ?? repo).toLowerCase() === repo.toLowerCase());
+      console.log((c.maxParallel || 3) - running.length);
+    ' "$board" "$config" "$repo")"
+    if [ "$free" -le 0 ]; then echo "Already at maxParallel tickets In Progress; not dispatching more."; exit 3; fi
+    if [ "$parallel" -gt "$free" ]; then parallel="$free"; fi
+  fi
   set +e
   picked="$(node "$here/next-ticket.mjs" "$board" --repo "$repo" --parallel "$parallel" --config "$config" --exclude "$(failed_twice)" --open-prs "$open_prs" --json)"
   code=$?
