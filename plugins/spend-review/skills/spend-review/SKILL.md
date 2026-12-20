@@ -55,6 +55,17 @@ Keep the report short: tables and bullets, no figures beyond those in the analyz
 ## 5. Draft the governance policy (when asked, or offer it)
 Fill [references/policy-template.md](references/policy-template.md): owners, budgets per team, model tiers and approvals, caching defaults, alerts, monthly review. Tie each rule to a finding from step 4. Budget amounts are the user's decision: leave placeholders, or show observed spend as a reference point, labelled as such.
 
+## Output style
+
+Templates, Ledger (this plugin's character) and its allowed lines: [references/output-style.md](references/output-style.md). Output is append-only text; everything drawn goes in a fenced code block and fits 72 columns.
+
+- **Start, once:** the title line, the header card (skill, character, files, read-only, the standing note) and Ledger's greeting.
+- **Before each step:** one progress line, for example `[■■■□□] 3/5  Running the analyzer`. A question for the user is plain text, never in a bubble.
+- **Report:** each breakdown as an aligned table with a bar beside the exact figure; likely waste as `👀 worth a look` items with the analyzer's evidence; then the check scoreboard, the verdict, next steps, one plain sentence and the share card.
+- **Figures:** copy every amount, share and count character for character. No rounding, no added currency symbol, no bar in place of a number; totals stay exact.
+- **Restraint:** Ledger appears at most three times (start, first warning or waste item, ending; a stamp replaces the last when nothing is flagged). Styling never replaces or hides a required element, and a bubble never holds a figure that is not in the report.
+- **Plain output:** if the user asks for plain, quiet or json-like output, drop the card, Ledger, the clean-run stamp, the share card, the progress lines and all emoji. If box characters will not render, use the ASCII characters in the reference.
+
 ## Guard rails
 - Read-only. Don't change provider settings, keys or budgets; recommend and let the user act.
 - Don't name individual people from user or email columns in the summary unless asked; aggregate to team or key.

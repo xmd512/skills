@@ -13,7 +13,7 @@ const dirs = (...parts) => readdirSync(join(root, ...parts), { withFileTypes: tr
 
 // Plugins that follow the style; each of their skills must carry it.
 // Add a plugin here once its skills have an Output style (docs/terminal-style.md).
-const STYLED = ["compliance", "agent-a11y"];
+const STYLED = ["compliance", "agent-a11y", "spend-review"];
 // A plugin README shows the look under one of these headings.
 const EXAMPLE_HEADINGS = ["## Example run", "## Example chat output"];
 const WIDTH = 72;
@@ -236,4 +236,49 @@ test("pr-review: gate results and questions are plain blocks, and the character 
   }
   assert.match(section(ref, "## Plain zones") ?? "", /posted to GitHub/i);
   assert.match(ref, /only at the start and at the end/i);
+});
+
+test("spend-review: the reference forbids restyling figures", () => {
+  const ref = read("plugins/spend-review/skills/spend-review/references/output-style.md");
+  const rule = section(ref, "## Figures are never restyled");
+  assert.ok(rule, "the reference needs a '## Figures are never restyled' section");
+  assert.match(rule, /character for character/i);
+  assert.match(rule, /no rounding/i);
+  assert.match(rule, /Totals stay exact/i);
+});
+
+test("pr-review: gate results and questions are plain blocks, and the character stays out of the middle", () => {
+  const ref = read("plugins/pr-review/skills/pr-review/references/output-style.md");
+  const gate = section(ref, "## Gate and questions");
+  assert.ok(gate, "the reference needs a '## Gate and questions' section");
+  assert.match(gate, /never inside a bubble/i);
+  assert.match(gate, /no emoji/i);
+  const blocks = fences(gate);
+  assert.ok(blocks.length >= 3, "show the two gate results and the question block");
+  for (const block of blocks) {
+    assert.match(block[0], /^=+$/, "a gate or question block opens with a rule of =");
+    assert.match(block.at(-1), /^=+$/, "and closes with one");
+    assert.match(block[1], /^(GATE|QUESTION FOR YOU)  #/);
+  }
+  assert.match(section(ref, "## Plain zones") ?? "", /posted to GitHub/i);
+  assert.match(ref, /only at the start and at the end/i);
+});
+
+test("agent-loops: the machine-read lines are documented as bare and are never decorated", () => {
+  const ref = read("plugins/agent-loops/skills/agent-loops/references/output-style.md");
+  const rules = section(ref, "## Machine-read lines");
+  assert.ok(rules, "the reference needs a '## Machine-read lines' section");
+  const MACHINE = ["BLOCKED:", "QA PASSED", "BACK TO ENGINEERING"];
+  for (const token of [...MACHINE, "PR URL"]) assert.ok(rules.includes(token), `list "${token}"`);
+  assert.match(rules, /bare/i);
+  assert.match(rules, /no emoji/i);
+  assert.match(rules, /alone on the last line/i);
+  const style = section(read("plugins/agent-loops/skills/agent-loops/SKILL.md"), "## Output style");
+  for (const token of MACHINE) assert.ok(style.includes(token), `SKILL.md Output style must name "${token}"`);
+  for (const text of [ref, style, example("agent-loops")]) {
+    for (const line of text.split("\n").filter((l) => MACHINE.some((token) => l.includes(token)))) {
+      assert.doesNotMatch(line, EMOJI, `emoji on a machine-read line: ${line}`);
+      assert.doesNotMatch(line, /[╭╮╰╯│■□█░]/, `decoration on a machine-read line: ${line}`);
+    }
+  }
 });
