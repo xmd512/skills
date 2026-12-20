@@ -61,7 +61,8 @@ Likely waste
 - model-tier: claude-opus-4 is a top-tier model with 124.85 USD (85.1% of spend), averaging 150 output tokens per request (short: at most 500). Check whether a smaller tier handles these tasks.
 - no-caching: claude-opus-4 read 0 cached tokens across 7,380,000 input tokens (6,000 per request), costing 124.85 USD. Enable prompt caching for repeated prefixes.
 
-Checks not run (missing columns)
+Checks not run
+- runaway: needs more than 3 days with data
 - errors: needs errors
 
 Columns not found
@@ -76,6 +77,8 @@ Columns not found
 - `evals/`: `claude plugin eval` cases (team and model totals, a missing team column, a governance policy)
 
 ## Guard rails
-Read-only: never changes provider settings, keys or budgets, and never sends data anywhere. Never invents numbers, teams or savings. Doesn't name individuals or print secrets from the data (emails and key-like values are masked).
+Asks before writing pasted CSV to a temporary file. Rows with more cells than the header are left out with a warning, and a trailing `Total` row is skipped only when it equals the sum of the rows above.
+
+Read-only: never changes provider settings, keys or budgets, and never sends data anywhere. Never invents numbers, teams or savings. Doesn't name individuals or print secrets from the data (emails, key-like values, raw `api_key` columns are masked; `user` / `user_id` values are shown as `user #1`, `user #2`).
 
 MIT · Built by [xavier.engineering](https://xavier.engineering)

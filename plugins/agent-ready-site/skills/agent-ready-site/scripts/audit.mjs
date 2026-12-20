@@ -8,6 +8,7 @@
 // can't be reached · 2 usage error.
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 
 const VERSION = "0.1.0";
 const UA = `agent-ready-site-audit/${VERSION} (+https://github.com/xmd512/skills)`;
@@ -27,6 +28,13 @@ export const OTHER_CRAWLERS = [
   "MistralAI-User",
   "DuckAssistBot",
   "CCBot",
+  "OAI-AdsBot",
+  "Meta-ExternalFetcher",
+  "cohere-ai",
+  "YouBot",
+  "Amzn-SearchBot",
+  "Amzn-User",
+  "MistralAI-Index",
 ];
 
 // ---------------------------------------------------------------------------
@@ -35,6 +43,13 @@ export const OTHER_CRAWLERS = [
 const header = (r, name) => r?.headers?.[name.toLowerCase()] ?? "";
 const isHtml = (r) => /text\/html/i.test(header(r, "content-type")) || /^\s*<(!doctype html|html)/i.test(r?.body ?? "");
 const ok = (r) => r?.status === 200;
+// robots.txt never starts with "<", so its body decides: some servers label a valid file text/html.
+const isMarkupBody = (r) => /^\s*</.test(r?.body ?? "");
+// Script and style content is matched first, so a "<!--" inside a string isn't read as a comment.
+const COMMENT_OR_CODE = /<(script|style)(?=[\s/>])[\s\S]*?<\/\1>|<!--(?:>|->|[\s\S]*?(?:-->|$))/gi;
+const stripComments = (html) => html.replace(COMMENT_OR_CODE, (m, element) => (element ? m : " "));
+// For reading tags: markup quoted inside a script string isn't on the page.
+const stripCommentsAndCode = (html) => html.replace(COMMENT_OR_CODE, " ");
 const check = (id, label, critical, status, url, evidence, fix) => ({ id, label, critical, status, url, evidence, ...(fix && status !== "pass" ? { fix } : {}) });
 
 // ---------------------------------------------------------------------------
@@ -86,8 +101,8 @@ export function checkRobots(r) {
   const label = "robots.txt allows AI crawlers";
   if (r && (r.status === 0 || r.status >= 500))
     return check("robots", label, true, "fail", r.url, `robots.txt is unreachable (HTTP ${r.status}). Crawlers must assume everything is disallowed (RFC 9309).`, "Make /robots.txt answer 200, or 404 if there are no rules.");
-  if (!ok(r) || isHtml(r))
-    return check("robots", label, true, "warn", r?.url, `No robots.txt (HTTP ${r?.status ?? 0}${isHtml(r) ? ", HTML fallback" : ""}). Crawlers default to allowed.`, "Serve /robots.txt that names the AI crawlers with Allow: / and points to the sitemap.");
+  if (!ok(r) || isMarkupBody(r))
+    return check("robots", label, true, "warn", r?.url, `No robots.txt (HTTP ${r?.status ?? 0}${isMarkupBody(r) ? ", HTML fallback" : ""}). Crawlers default to allowed.`, "Serve /robots.txt that names the AI crawlers with Allow: / and points to the sitemap.");
   const robots = parseRobots(r.body);
   const access = (bots) => bots.map((b) => [b, crawlerAccess(robots, b)]);
   const critical = access(CRITICAL_CRAWLERS);
@@ -95,7 +110,7 @@ export function checkRobots(r) {
   const blocked = critical.filter(([, a]) => a === "blocked").map(([b]) => b);
   const blockedOther = other.filter(([, a]) => a === "blocked").map(([b]) => b);
   const partial = [...critical, ...other].filter(([, a]) => a === "partial").map(([b]) => b);
-  const fix = "Remove the Disallow: / rules for these user-agents (named groups override User-agent: *), or give them an explicit group with Allow: /.";
+  const fix = "Remove the Disallow: / rules for these user-agents (named groups override User-agent: *), or give them an explicit group with Allow: / and repeat every Disallow from the * group except Disallow: / (a named group replaces *).";
   const parts = [];
   if (blocked.length) parts.push(`critical crawlers blocked: ${blocked.join(", ")}`);
   if (blockedOther.length) parts.push(`other AI crawlers blocked: ${blockedOther.join(", ")}`);
@@ -133,15 +148,36 @@ export function checkLlmsFull(r) {
 // markdown twins
 
 export function markdownTwinUrl(pageUrl, html) {
-  for (const [tag] of html.matchAll(/<link\b[^>]*>/gi)) {
+  for (const [tag] of stripCommentsAndCode(html).matchAll(/<link\b[^>]*>/gi)) {
     if (/type\s*=\s*["']?text\/markdown/i.test(tag) && /rel\s*=\s*["']?alternate/i.test(tag)) {
       const href = tag.match(/href\s*=\s*["']([^"']+)["']/i)?.[1];
-      if (href) return new URL(href, pageUrl).href;
+      if (href && URL.canParse(href, pageUrl)) return new URL(href, pageUrl).href;
     }
   }
   const u = new URL(pageUrl);
   const path = u.pathname.replace(/\/+$/, "");
   return new URL(path ? `${path}.md` : "/index.md", u).href;
+}
+
+// ---------------------------------------------------------------------------
+// URLs named by the site
+
+const isLocal = (u) => /^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/i.test(u.hostname);
+
+function canonicalHost(pageUrl, html) {
+  const tag = [...stripCommentsAndCode(html).matchAll(/<link\b[^>]*>/gi)].map(([t]) => t).find((t) => /rel\s*=\s*["']?canonical/i.test(t));
+  const href = tag?.match(/href\s*=\s*["']([^"']+)["']/i)?.[1];
+  return href && URL.canParse(href, pageUrl) ? new URL(href, pageUrl).host : null;
+}
+
+// A local or preview server often names production in absolute URLs (metadataBase). Fetch those from the
+// audited origin, or the audit scores production instead of the change. Other hosts (a CDN) are left alone.
+function toAudited(value, base, pageUrl, ownHost) {
+  if (!URL.canParse(value, base)) return value;
+  const u = new URL(value, base);
+  const site = new URL(pageUrl);
+  const swap = isLocal(site) || (u.host === ownHost && !isLocal(u));
+  return swap ? new URL(u.pathname + u.search, site.origin).href : u.href;
 }
 
 const isMarkdown = (r) => ok(r) && /text\/markdown/i.test(header(r, "content-type")) && !isHtml(r);
@@ -162,7 +198,7 @@ export function checkMarkdownTwin(dotMd, accept, twinUrl) {
 export function extractJsonLd(html) {
   const nodes = [];
   const errors = [];
-  for (const [, attrs, body] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+  for (const [, attrs, body] of stripComments(html).matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
     if (!/type\s*=\s*["']?application\/ld\+json/i.test(attrs)) continue;
     try {
       const data = JSON.parse(body.trim());
@@ -177,17 +213,38 @@ export function extractJsonLd(html) {
 const ORG_TYPES = new Set(["Organization", "Corporation", "LocalBusiness", "ProfessionalService", "OnlineBusiness", "NGO", "NewsMediaOrganization", "MedicalOrganization", "ResearchOrganization", "SportsOrganization", "CollegeOrUniversity", "Store", "Restaurant", "FoodEstablishment", "Hotel", "Dentist", "Airline", "EducationalOrganization", "GovernmentOrganization", "Person"]);
 const REQUIRED = { Organization: ["name", "url"], WebSite: ["name", "url"] };
 
+const types = (n) => [n?.["@type"]].flat().filter(Boolean);
+
+/** The top-level nodes followed by every typed entity declared inline (WebSite.publisher and the like). */
+function withNested(nodes) {
+  const found = [...nodes];
+  const walk = (value) => {
+    if (!value || typeof value !== "object") return;
+    for (const child of Object.values(value)) {
+      if (types(child).length) found.push(child);
+      walk(child);
+    }
+  };
+  nodes.forEach(walk);
+  return found;
+}
+
 export function checkJsonLd(html) {
   const label = "JSON-LD entities";
   const fix = "Add a <script type=\"application/ld+json\"> @graph with an Organization (name, url, logo, sameAs) and a WebSite (name, url), referenced by @id from each page's WebPage.";
   const { nodes, errors } = extractJsonLd(html);
   if (errors.length) return check("jsonld", label, true, "fail", undefined, `${errors.length} JSON-LD block(s) do not parse: ${errors[0]}`, fix);
   if (!nodes.length) return check("jsonld", label, true, "fail", undefined, "No application/ld+json script in the HTML", fix);
-  const types = (n) => [n?.["@type"]].flat().filter(Boolean);
-  const all = [...new Set(nodes.flatMap(types))];
+  const entities = withNested(nodes);
+  const all = [...new Set(entities.flatMap(types))];
   const problems = [];
-  const org = nodes.find((n) => types(n).some((t) => ORG_TYPES.has(t)));
-  const site = nodes.find((n) => types(n).includes("WebSite"));
+  // Prefer a node with the required fields: an inline stub shouldn't outrank the full entity.
+  const best = (kind, candidates) => candidates.find((n) => REQUIRED[kind].every((k) => n[k])) ?? candidates[0];
+  const orgs = entities.filter((n) => types(n).some((t) => ORG_TYPES.has(t)));
+  // A Person (an article author, say) stands in only when there is no organization.
+  const notPeople = orgs.filter((n) => types(n).some((t) => t !== "Person" && ORG_TYPES.has(t)));
+  const org = best("Organization", notPeople.length ? notPeople : orgs);
+  const site = best("WebSite", entities.filter((n) => types(n).includes("WebSite")));
   if (!org) problems.push("no Organization (or Person) entity");
   if (!site) problems.push("no WebSite entity");
   for (const [kind, node] of [["Organization", org], ["WebSite", site]]) {
@@ -201,29 +258,53 @@ export function checkJsonLd(html) {
 // ---------------------------------------------------------------------------
 // indexability and server-rendered text
 
+// "none" means noindex, nofollow. Whole directives only, so max-image-preview:none doesn't count.
+const NOINDEX = /^(noindex|none)$/i;
+// "bot: a, b" scopes what follows to that bot. These directives also use a colon but name no bot.
+const BOT_PREFIX = /^(?!(?:max-snippet|max-image-preview|max-video-preview|unavailable_after)\s*:)([a-z][\w-]*)\s*:\s*/i;
+
+// "fail" for a noindex aimed at every bot or Googlebot; "warn" when it only follows another bot's directives,
+// because fetch joins repeated headers with commas and it may have been a separate header for every bot.
+function headerNoindex(value) {
+  let bot = null;
+  let verdict = "pass";
+  for (const part of value.split(",").map((v) => v.trim())) {
+    const prefix = part.match(BOT_PREFIX);
+    if (prefix) bot = prefix[1].toLowerCase();
+    if (!NOINDEX.test(part.slice(prefix?.[0].length ?? 0))) continue;
+    if (!bot || bot === "googlebot") return "fail";
+    if (!prefix) verdict = "warn";
+  }
+  return verdict;
+}
+
 export function checkNoindex(r) {
   const label = "No noindex on the page";
-  // "none" means noindex, nofollow. Match whole directives only, so max-image-preview:none doesn't count.
-  const blocksIndex = (value, directive) => value.split(",").some((v) => directive.test(v.trim()));
-  const metas = [...(r.body ?? "").matchAll(/<meta\b[^>]*>/gi)]
+  const blocksIndex = (value) => value.split(",").some((v) => NOINDEX.test(v.trim()));
+  const metas = [...stripCommentsAndCode(r.body ?? "").matchAll(/<meta\b[^>]*>/gi)]
     .map(([t]) => t)
-    .filter((t) => /name\s*=\s*["']?(robots|googlebot)(?![\w-])/i.test(t) && blocksIndex(t.match(/content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s/>]+))/i)?.slice(1).find((v) => v !== undefined) ?? "", /^(noindex|none)$/i));
-  const hdr = blocksIndex(header(r, "x-robots-tag"), /^(?:(?!max-)[\w-]+\s*:\s*)?(noindex|none)$/i);
-  const found = [...metas, ...(hdr ? [`X-Robots-Tag: ${header(r, "x-robots-tag")}`] : [])];
-  return check("noindex", label, true, found.length ? "fail" : "pass", r.url, found.length ? `Found ${found.join(" and ")}` : "No noindex meta tag or X-Robots-Tag header", "Remove noindex from public pages (keep it only on private or duplicate URLs).");
+    .filter((t) => /name\s*=\s*["']?(robots|googlebot)(?![\w-])/i.test(t) && blocksIndex(t.match(/content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s/>]+))/i)?.slice(1).find((v) => v !== undefined) ?? ""));
+  const hdr = headerNoindex(header(r, "x-robots-tag"));
+  const found = [...metas, ...(hdr === "fail" ? [`X-Robots-Tag: ${header(r, "x-robots-tag")}`] : [])];
+  const unclear = hdr === "warn" ? `X-Robots-Tag: ${header(r, "x-robots-tag")} (the noindex follows another bot's prefix; sent as a separate header it would apply to every crawler)` : null;
+  const status = found.length ? "fail" : unclear ? "warn" : "pass";
+  return check("noindex", label, true, status, r.url, found.length ? `Found ${found.join(" and ")}` : (unclear ?? "No noindex meta tag or X-Robots-Tag header"), "Remove noindex from public pages (keep it only on private or duplicate URLs).");
 }
 
 export function checkVisibleText(html) {
   const label = "Content readable without JavaScript";
-  const text = html
-    .replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1>/gi, " ")
+  const markup = stripCommentsAndCode(html);
+  // Only foreign elements such as <svg/> can close themselves; drop those first so they don't open a strip.
+  const text = markup
+    .replace(/<svg(?=[\s/>])[^>]*\/>/gi, " ")
+    .replace(/<(noscript|template|svg)(?=[\s/>])[\s\S]*?<\/\1>/gi, " ")
     .replace(/<[^>]+>/g, " ")
     .replace(/&[a-z#0-9]+;/gi, " ");
   // Chinese, Japanese and Thai don't separate words with spaces: count about two characters as a word.
   const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/gu;
   const spaced = text.replace(unspaced, " ").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
   const words = spaced + Math.floor((text.match(unspaced)?.length ?? 0) / 2);
-  const h1 = (html.match(/<h1[\s>]/gi) ?? []).length;
+  const h1 = (markup.match(/<h1[\s>]/gi) ?? []).length;
   const status = words >= 50 ? "pass" : words >= 10 ? "warn" : "fail";
   return check("visible-text", label, true, status, undefined, `${words} words of text and ${h1} <h1> in the raw HTML`, "Render the page's copy on the server (SSR/SSG); keep client components for interaction only.");
 }
@@ -263,14 +344,23 @@ export function parseRpc(body) {
 export function checkMcp(init, tools) {
   const label = "MCP endpoint (optional, read-only)";
   const url = init?.url;
-  const rpc = ok(init) ? parseRpc(init.body) : null;
-  if (!rpc) return check("mcp", label, false, "skip", url, `No MCP server found (HTTP ${init?.status ?? 0})`);
+  // A JSON-RPC error is a broken server whatever the HTTP status.
+  const rpc = parseRpc(init?.body);
+  if (!rpc || (!ok(init) && !rpc.error)) return check("mcp", label, false, "skip", url, `No MCP server found (HTTP ${init?.status ?? 0})`);
   if (rpc.error || !rpc.result) return check("mcp", label, false, "fail", url, `initialize returned an error: ${rpc.error?.message ?? "no result"}`, "Fix the MCP server's initialize handler.");
   const info = rpc.result.serverInfo ?? {};
   const list = tools ? parseRpc(tools.body) : null;
-  const names = list?.result?.tools?.map((t) => t.name) ?? null;
-  if (!names) return check("mcp", label, false, "warn", url, `initialize OK (${info.name ?? "unnamed"}), but tools/list failed`, "Make tools/list work without auth for public, read-only tools.");
-  return check("mcp", label, false, "pass", url, `${info.name ?? "server"} ${info.version ?? ""}`.trim() + `; ${names.length} tools: ${names.join(", ")}`);
+  const listed = list?.result?.tools;
+  if (!listed) return check("mcp", label, false, "warn", url, `initialize OK (${info.name ?? "unnamed"}), but tools/list failed`, "Make tools/list work without auth for public, read-only tools.");
+  // The audited server controls this body: don't assume its shape.
+  if (!Array.isArray(listed) || !listed.every((t) => typeof t?.name === "string"))
+    return check("mcp", label, false, "warn", url, `initialize OK (${info.name ?? "unnamed"}), but tools/list returned a malformed tool list`, "Return result.tools as an array of objects, each with a string name.");
+  const names = listed.map((t) => t.name);
+  const count = list.result.nextCursor ? `at least ${names.length} tools (more pages)` : `${names.length} tools`;
+  const unsafe = listed.filter((t) => t.annotations?.readOnlyHint !== true || t.annotations?.destructiveHint === true).map((t) => t.name);
+  // The offenders go before the full list, so a long list can't truncate them out of the report.
+  const evidence = [`${info.name ?? "server"} ${info.version ?? ""}`.trim(), ...(unsafe.length ? [`not declared read-only: ${unsafe.join(", ")}`] : []), `${count}: ${names.join(", ")}`].join("; ");
+  return check("mcp", label, false, unsafe.length ? "warn" : "pass", url, evidence, "Set readOnlyHint: true and destructiveHint: false on public tools, or put tools that write behind auth.");
 }
 
 // ---------------------------------------------------------------------------
@@ -290,13 +380,16 @@ export function score(results) {
   return { earned, possible, percent: possible ? Math.round((earned / possible) * 100) : 0, ok: !results.some((r) => r.critical && r.status === "fail") };
 }
 
+// Evidence and URLs quote the audited site: no forged report lines, escape codes or floods.
+const clean = (text) => String(text).replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g, " ").slice(0, 600);
+
 export function report(site, results) {
   const s = score(results);
   const lines = [`Agent-readiness audit: ${site}`, ""];
   for (const r of results) {
     lines.push(`[${r.status.toUpperCase().padEnd(4)}] ${r.label}${r.critical ? " (critical)" : ""}`);
-    if (r.url) lines.push(`       ${r.url}`);
-    lines.push(`       ${r.evidence}`);
+    if (r.url) lines.push(`       ${clean(r.url)}`);
+    lines.push(`       ${clean(r.evidence)}`);
     if (r.fix) lines.push(`       fix: ${r.fix}`);
   }
   const failing = results.filter((r) => r.critical && r.status === "fail").length;
@@ -334,10 +427,32 @@ export function parseArgs(argv) {
   return { url: parsed.href, json, mcpPath };
 }
 
-async function get(url, { method = "GET", headers = {}, body } = {}) {
+// Sitemaps are often served as .gz files, which fetch doesn't unpack. The cap is the sitemap protocol's 50 MB.
+function decode(bytes) {
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+    try {
+      bytes = gunzipSync(bytes, { maxOutputLength: 50 * 1024 * 1024 });
+    } catch {
+      // Corrupt or oversized: leave it unreadable so the check reports it.
+    }
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+/** GETs are retried with backoff and jitter on network errors and 429; POSTs aren't, they may not be repeatable. */
+export async function get(url, options = {}, { retries = 2, baseMs = 300 } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    const res = await request(url, options);
+    const transient = res.status === 0 || res.status === 429;
+    if (!transient || attempt >= retries || (options.method ?? "GET") !== "GET") return res;
+    await new Promise((done) => setTimeout(done, baseMs * 2 ** attempt * (1 + Math.random())));
+  }
+}
+
+async function request(url, { method = "GET", headers = {}, body } = {}) {
   try {
     const r = await fetch(url, { method, body, redirect: "follow", signal: AbortSignal.timeout(TIMEOUT_MS), headers: { "user-agent": UA, ...headers } });
-    return { status: r.status, url: r.url || url, headers: Object.fromEntries(r.headers), body: await r.text() };
+    return { status: r.status, url: r.url || url, headers: Object.fromEntries(r.headers), body: decode(Buffer.from(await r.arrayBuffer())) };
   } catch (e) {
     const reason = e.name === "TimeoutError" ? `timed out after ${TIMEOUT_MS / 1000}s` : (e.cause?.code ?? e.cause?.message ?? e.message);
     return { status: 0, url, headers: {}, body: "", error: reason };
@@ -369,12 +484,17 @@ export async function audit(pageUrl, { mcpPath = "/mcp" } = {}) {
     probeMcp(at(mcpPath)),
   ]);
 
-  const twinUrl = markdownTwinUrl(page.url, page.body);
-  const sitemapUrl = (ok(robots) && !isHtml(robots) && parseRobots(robots.body).sitemaps[0]) || at("/sitemap.xml");
+  const ownHost = canonicalHost(page.url, page.body);
+  const own = (value, base) => toAudited(value, base, page.url, ownHost);
+  const twinUrl = own(markdownTwinUrl(page.url, page.body), page.url);
+  const listed = ok(robots) && !isMarkupBody(robots) && parseRobots(robots.body).sitemaps[0];
+  const sitemapUrl = listed ? own(listed, robots.url) : at("/sitemap.xml");
   const [dotMd, sitemapRes] = await Promise.all([get(twinUrl), get(sitemapUrl)]);
   let sitemap = sitemapRes;
   let sitemapAt = sitemapUrl;
-  const child = /<sitemapindex/i.test(sitemap.body) && sitemap.body.match(/<loc>\s*([^<\s]+)\s*<\/loc>/i)?.[1]?.replace(/&amp;/g, "&");
+  const loc = /<sitemapindex/i.test(sitemap.body) && sitemap.body.match(/<loc>\s*(?:<!\[CDATA\[\s*([^\s]+?)\s*\]\]>|([^<\s]+))\s*<\/loc>/i);
+  // Entities are decoded only outside CDATA.
+  const child = loc && own(loc[1] ?? loc[2].replace(/&amp;/g, "&"), sitemapRes.url);
   if (child) [sitemap, sitemapAt] = [await get(child), child];
 
   const withUrl = (c, url) => ({ ...c, url: c.url ?? url });

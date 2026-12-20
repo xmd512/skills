@@ -19,7 +19,7 @@ Agent-specific risk: tool output can carry prompt injection. A read tool that in
 | --- | --- | --- | --- | --- | --- |
 | Engineer | GitHub read | allow | allow | allow | per-user OAuth |
 | Engineer | GitHub write (PRs, comments) | allow | allow | approve | per-user OAuth |
-| Engineer | DB query | allow (read-write) | read-only | read-only replica, row limit | per-user, via IdP-mapped DB role |
+| Engineer | DB query | read-only; approve writes | read-only | read-only replica, row limit | per-user, via IdP-mapped DB role |
 | CI review agent | GitHub read and comment | allow | allow | allow | service account, repo-scoped |
 | Any | destructive tools | approve | approve | deny or break-glass | per-user only |
 

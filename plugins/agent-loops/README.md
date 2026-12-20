@@ -19,7 +19,7 @@ claude plugin install agent-loops@xavier-engineering
 - "Set up agent-loops for this repo": connects your code host (GitHub, GitLab, Bitbucket, Azure DevOps) and planner (GitHub Projects, Jira, Linear, Trello, ClickUp, Monday, Asana), maps the board columns, writes `.agent-loops.json` and offers CI templates.
 - "Plan <new work> as tickets": the Staff TPM phase.
 - "Run agent-loops on <board URL> for <repo>": works tickets until none are workable.
-- Unattended:
+- Unattended. The scripts are installed with the plugin, not in your repo: ask the skill to run them, or find the path with `find ~/.claude/plugins -name agent-loop.sh`.
   ```bash
   skills/agent-loops/scripts/agent-loop.sh --project 1 --owner acme --repo acme/web           # one ticket, a fresh session per phase
   skills/agent-loops/scripts/agent-loop.sh --project 1 --owner acme --repo acme/web --parallel 3 # independent tickets in parallel worktrees
@@ -41,6 +41,6 @@ Next ticket: https://github.com/xmd512/xavier.engineering/issues/10
 - `evals/`: `claude plugin eval` cases
 
 ## Guard rails
-Never merges, deploys or force-pushes (the runner denies these at the tool level); merging is yours, by hand or by running `/review`. Never invents facts, labels or prices; asks on the ticket instead. Never writes secrets to files.
+The loop never merges, deploys or force-pushes. The runner denies the common commands for these, but that's best-effort (and `--cloud` uses the cloud environment's own permissions): branch protection plus a non-admin token is the real guard. Merging is yours, by hand or by running `/review`. Anyone who can comment on an issue or PR can put text in front of these phases, which hold your token. They are told to treat it as data, but that is no guarantee: run unattended only with a repo-scoped token or on trusted boards. Never invents facts, labels or prices; asks on the ticket instead. Never writes secrets to files.
 
 MIT · Built by [xavier.engineering](https://xavier.engineering)

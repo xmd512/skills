@@ -83,6 +83,8 @@ const int = (n) => n.toLocaleString("en-US");
 const SECRET = /[\w.%+-]+@[\w.-]+\.[A-Za-z]{2,}|(?<![A-Za-z0-9])(?:(?:sk|rk|pk)[-_]|gsk_|xai-|gh[pousr]_|xox[abprs]-)[\w-]{8,}|AIza[\w-]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|eyJ[\w-]+\.[\w-]+\.[\w-]+|(?=[A-Za-z]*\d)(?=\d*[A-Za-z])[A-Za-z0-9]{24,}/g;
 /** Columns that hold the key itself, so every value is masked whatever its shape. */
 const RAW_KEY_COLUMN = /^(api_?)?(key|secret|token)(_(value|hash))?$/;
+/** Columns that identify a person: values are numbered, so no part of a name is shown. */
+const PERSON_COLUMN = /^(user(_(id|name|email))?|e_?mail(_address)?)$/;
 
 const hide = (s) => (s.includes("@") ? `${s[0]}…${s.slice(s.indexOf("@"))}` : s.length > 12 ? `${s.slice(0, 4)}…${s.slice(-4)}` : `…${s.slice(-2)}`);
 export const scrub = (text) => String(text).replace(SECRET, hide);
@@ -91,9 +93,14 @@ export const scrub = (text) => String(text).replace(SECRET, hide);
 function labeller() {
   const byRaw = new Map();
   const taken = new Set();
-  return (raw, wholeValue) => {
-    const id = `${wholeValue}:${raw}`;
+  let people = 0;
+  return (raw, wholeValue, person) => {
+    const id = `${wholeValue}:${person}:${raw}`;
     if (byRaw.has(id)) return byRaw.get(id);
+    if (person) {
+      byRaw.set(id, `user #${++people}`);
+      return byRaw.get(id);
+    }
     const masked = wholeValue ? hide(raw) : scrub(raw);
     let label = masked;
     if (masked !== raw) for (let n = 2; taken.has(label); n++) label = `${masked} #${n}`;
@@ -104,28 +111,35 @@ function labeller() {
 }
 
 /** RFC 4180 CSV parser: quoted fields, "" escapes, commas and newlines in quotes, CRLF, BOM. */
-export function parseCsv(text) {
+export function parseCsv(text, lines = []) {
   const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   const rows = [];
   let row = [];
   let field = "";
   let quoted = false;
+  let line = 1;
+  let rowLine = 1;
   const endRow = () => {
     row.push(field);
     field = "";
-    if (row.length > 1 || row[0] !== "") rows.push(row);
+    if (row.length > 1 || row[0] !== "") { rows.push(row); lines.push(rowLine); }
     row = [];
   };
   for (let i = 0; i < src.length; i++) {
     const c = src[i];
+    if (c === "\n" || (c === "\r" && src[i + 1] !== "\n")) line++;
     if (quoted) {
       if (c === '"' && src[i + 1] === '"') { field += '"'; i++; }
       else if (c === '"') quoted = false;
       else field += c;
     } else if (c === '"' && field === "") quoted = true;
     else if (c === ",") { row.push(field); field = ""; }
-    else if (c === "\n") endRow();
-    else if (c === "\r") { endRow(); if (src[i + 1] === "\n") i++; }
+    else if (c === "\n") { endRow(); rowLine = line; }
+    else if (c === "\r") {
+      endRow();
+      if (src[i + 1] === "\n") { i++; line++; }
+      rowLine = line;
+    }
     else field += c;
   }
   if (quoted) throw new DataError("unterminated quote in CSV");
@@ -163,18 +177,36 @@ export function loadFile(path, overrides = {}) {
     throw new DataError(`cannot read ${path}: ${e.code ?? e.message}`);
   }
   let rows;
+  const lines = [];
   try {
-    rows = parseCsv(text);
+    rows = parseCsv(text, lines);
   } catch (e) {
     throw new DataError(`${basename(path)}: ${e.message}`);
   }
   if (rows.length === 0) throw new DataError(`${basename(path)}: file is empty`);
   const [headers, ...body] = rows;
-  const records = body.map((cells) => Object.fromEntries(headers.map((h, i) => [h, cells[i] ?? ""])));
-  return { file: basename(path), ...mapColumns(headers, overrides), records };
+  // A row with cells past the last header has shifted columns (an unquoted 1,234.50 reads as 1), so it is left out.
+  const records = [];
+  const kept = [];
+  const longRows = [];
+  for (const [i, cells] of body.entries()) {
+    if (cells.slice(headers.length).some((c) => c.trim() !== "")) { longRows.push(lines[i + 1]); continue; }
+    // Reversed so that with a repeated header the first column wins, matching mapColumns.
+    records.push(Object.fromEntries(headers.map((h, j) => [h, cells[j] ?? ""]).reverse()));
+    kept.push(lines[i + 1]);
+  }
+  return { file: basename(path), ...mapColumns(headers, overrides), records, lines: kept, longRows };
 }
 
 const stripSymbols = (raw) => String(raw ?? "").trim().replace(/^\((.*)\)$/, "-$1").replace(/[$€£¥\s]|USD|EUR|GBP/gi, "");
+/** The currency a cost cell is written in (`$` counts as USD), or null when it shows none. */
+const cellCurrency = (raw) => {
+  const found = String(raw ?? "").match(/[$€£¥]|USD|EUR|GBP/i)?.[0].toUpperCase();
+  return found ? ({ $: "USD", "€": "EUR", "£": "GBP", "¥": "JPY" }[found] ?? found) : null;
+};
+/** `$` and `¥` are shared by several currencies, so they agree with any of these. */
+const SHARES_SYMBOL = { USD: /^(USD|AUD|CAD|NZD|SGD|HKD|MXN)$/, JPY: /^(JPY|CNY)$/ };
+const agrees = (symbol, stated) => symbol === stated || Boolean(SHARES_SYMBOL[symbol]?.test(stated));
 const THOUSANDS = /^[-+]?[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/;
 
 /** True for numbers written with a decimal comma or dot grouping, such as 0,25 or 1.234,56. */
@@ -232,6 +264,8 @@ export function parseDate(raw, order) {
   }
   const d = new Date(s);
   if (!s || Number.isNaN(d.getTime())) return null;
+  // A time with a stated zone is an instant: read it in UTC, not in this machine's zone.
+  if (/\d:\d{2}.*(Z|GMT|UTC|[+-]\d{2}:?\d{2})/i.test(s)) return d.toISOString().slice(0, 10);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
@@ -252,7 +286,8 @@ function sumBy(rows, keyOf) {
   const acc = new Map();
   for (const r of rows) {
     const k = keyOf(r);
-    const a = acc.get(k) ?? { cost: 0, input: 0, output: 0, cacheRead: 0, requests: 0, errors: 0 };
+    const a = acc.get(k) ?? { cost: 0, input: 0, output: 0, cacheRead: 0, requests: 0, errors: 0, gaps: new Set() };
+    for (const f of ["input", "output", "cacheRead", "requests", "errors"]) if (r[f] === null) a.gaps.add(f);
     a.cost += r.cost; a.input += r.input ?? 0; a.output += r.output ?? 0; a.cacheRead += r.cacheRead ?? 0;
     a.requests += r.requests ?? 0; a.errors += r.errors ?? 0;
     acc.set(k, a);
@@ -265,6 +300,19 @@ const isAnthropicCostReport = (f) => {
   const headers = Object.keys(f.records[0] ?? {}).map((h) => h.toLowerCase());
   return f.mapping.cost?.toLowerCase() === "amount" && headers.includes("cost_type");
 };
+
+/**
+ * The trailing row of an export when it is labelled "Total": its line, and whether it stays counted.
+ * It is left out only when its amount equals the sum of the rows above.
+ */
+function trailingTotal(f) {
+  const last = f.records.at(-1);
+  if (f.records.length < 2 || !Object.values(last).some((v) => /^\s*total:?\s*$/i.test(v))) return null;
+  const amount = parseNumber(last[f.mapping.cost]);
+  if (amount === null) return null;
+  const above = f.records.slice(0, -1).reduce((s, r) => s + (parseNumber(r[f.mapping.cost]) ?? 0), 0);
+  return { file: f.file, line: f.lines?.at(-1) ?? f.records.length + 1, counted: Math.abs(above - amount) >= 0.005 };
+}
 
 const NUMERIC_FIELDS = ["cost", "input_tokens", "output_tokens", "cache_read", "cache_creation", "requests", "errors"];
 
@@ -282,7 +330,9 @@ export function analyze(files, opts = {}) {
   const rows = [];
   let skipped = 0;
   let invalidDates = 0;
+  const totalRows = [];
   const currencies = new Set();
+  const symbols = new Set();
   const converted = [];
   let unstated = 0;
   const label = labeller();
@@ -292,22 +342,30 @@ export function analyze(files, opts = {}) {
     // Anthropic's cost report gives `amount` in the currency's lowest unit (cents).
     const inCents = opts.costUnit ? opts.costUnit === "cents" : isAnthropicCostReport(f);
     if (inCents) converted.push(f.file);
-    const order = m.date ? dateOrder(f.records.map((r) => r[m.date]), opts.dateOrder, `${f.file} (column "${scrub(m.date)}")`) : undefined;
-    const rawKeys = m.team ? RAW_KEY_COLUMN.test(normalise(m.team)) : false;
-    for (const [i, rec] of f.records.entries()) {
+    const summary = trailingTotal(f);
+    if (summary) totalRows.push(summary);
+    const records = summary && !summary.counted ? f.records.slice(0, -1) : f.records;
+    const order = m.date ? dateOrder(records.map((r) => r[m.date]), opts.dateOrder, `${f.file} (column "${scrub(m.date)}")`) : undefined;
+    const teamHeader = m.team ? normalise(m.team) : "";
+    const maskTeam = RAW_KEY_COLUMN.test(teamHeader);
+    const personTeam = PERSON_COLUMN.test(teamHeader);
+    for (const [i, rec] of records.entries()) {
       for (const field of NUMERIC_FIELDS) {
         if (m[field] && isEuropeanNumber(rec[m[field]])) {
-          throw new DataError(`${f.file} row ${i + 2}, column "${scrub(m[field])}": "${String(rec[m[field]]).trim()}" looks like a decimal comma or European number; re-export with "." as the decimal separator`);
+          throw new DataError(`${f.file} row ${f.lines?.[i] ?? i + 2}, column "${scrub(m[field])}": "${String(rec[m[field]]).trim()}" looks like a decimal comma or European number; re-export with "." as the decimal separator`);
         }
       }
       const raw = parseNumber(rec[m.cost]);
       if (raw === null) { skipped++; continue; }
       const cost = inCents ? raw / 100 : raw;
-      const num = (field) => (m[field] ? parseNumber(rec[m[field]]) ?? 0 : null);
-      const text = (field, wholeValue = false) => {
+      const symbol = cellCurrency(rec[m.cost]);
+      if (symbol) symbols.add(symbol);
+      // Blank or unreadable cells stay null: unknown is not zero.
+      const num = (field) => (m[field] ? parseNumber(rec[m[field]]) : undefined);
+      const text = (field, wholeValue = false, person = false) => {
         if (!m[field]) return null;
         const value = String(rec[m[field]]).trim();
-        return value ? label(value, wholeValue) : "(blank)";
+        return value ? label(value, wholeValue, person) : "(blank)";
       };
       let date = null;
       if (m.date) { date = parseDate(rec[m.date], order); if (!date) invalidDates++; }
@@ -315,17 +373,25 @@ export function analyze(files, opts = {}) {
       const stated = usdHeader ? "USD" : scrub(String(rec[m.currency] ?? "").trim()).toUpperCase();
       if (stated) currencies.add(stated);
       else unstated++;
-      rows.push({ cost, model: text("model"), team: text("team", rawKeys), use_case: text("use_case"), date,
+      rows.push({ cost, model: text("model"), team: text("team", maskTeam, personTeam), use_case: text("use_case"), date,
         input: num("input_tokens"), output: num("output_tokens"), cacheRead: num("cache_read"), cacheWrite: num("cache_creation"),
         requests: num("requests"), errors: num("errors") });
     }
   }
+  if (symbols.size > 1) throw new DataError(`mixed currencies in the cost cells (${[...symbols].join(", ")}); split the files by currency and run once per currency`);
   if (currencies.size > 1) throw new DataError(`mixed currencies (${[...currencies].join(", ")}); split the files by currency and run once per currency`);
+
+  const clash = [...symbols].find((s) => [...currencies].some((c) => !agrees(s, cellCurrency(c) ?? c)));
+  if (clash) throw new DataError(`mixed currencies: cost cells are written in ${clash} but the currency is stated as ${[...currencies].join(", ")}; split the files by currency or fix the export`);
 
   const totalRaw = rows.reduce((s, r) => s + r.cost, 0);
   const total = { cost: round2(totalRaw) };
+  const incomplete = [];
   for (const [k, field] of [["input", "input_tokens"], ["output", "output_tokens"], ["cacheRead", "cache_read"], ["cacheWrite", "cache_creation"], ["requests", "requests"], ["errors", "errors"]]) {
-    if (hasAny(field)) total[k] = rows.reduce((s, r) => s + (r[k] ?? 0), 0);
+    if (!hasAny(field)) continue;
+    // A sum over blank cells, or over files without the column, would understate, so it isn't stated at all.
+    if (rows.some((r) => r[k] === null || r[k] === undefined)) incomplete.push(field);
+    else total[k] = rows.reduce((s, r) => s + (r[k] ?? 0), 0);
   }
 
   const dated = rows.filter((r) => r.date);
@@ -341,6 +407,13 @@ export function analyze(files, opts = {}) {
   // --- Waste heuristics (see references/heuristics.md) ---
   const waste = [];
   const notChecked = [];
+  const FIELD_NAME = { input: "input_tokens", output: "output_tokens", cacheRead: "cache_read", requests: "requests", errors: "errors" };
+  /** Records a check skipped for one group because some of its cells are blank. */
+  const blank = (check, group, a, fields) => {
+    const gaps = fields.filter((f) => a.gaps.has(f));
+    if (gaps.length) notChecked.push({ check: `${check} (${group})`, needs: `a value in every row for ${gaps.map((f) => FIELD_NAME[f]).join(", ")}` });
+    return gaps.length > 0;
+  };
   const need = (check, fields) => {
     const absent = fields.filter((f) => !has(f));
     if (absent.length) notChecked.push({ check, needs: absent.join(", ") });
@@ -352,7 +425,7 @@ export function analyze(files, opts = {}) {
     for (const [model, a] of sumBy(rows, (r) => r.model)) {
       const share = totalRaw ? round1((a.cost / totalRaw) * 100) : 0;
       if (!topTier.test(model) || share < THRESHOLDS.topTierMinShare) continue;
-      const avgOutputPerRequest = canAvg && a.requests ? Math.round(a.output / a.requests) : null;
+      const avgOutputPerRequest = canAvg && a.requests && !a.gaps.has("output") && !a.gaps.has("requests") ? Math.round(a.output / a.requests) : null;
       if (avgOutputPerRequest !== null && avgOutputPerRequest > THRESHOLDS.shortOutputTokens) continue;
       waste.push({ type: "model-tier", model, cost: round2(a.cost), share, avgOutputPerRequest });
     }
@@ -361,14 +434,17 @@ export function analyze(files, opts = {}) {
   if (need("no-caching", ["model", "input_tokens", "cache_read"])) {
     const perReq = has("requests");
     for (const [model, a] of sumBy(rows, (r) => r.model)) {
-      if (a.cacheRead > 0 || a.input < THRESHOLDS.cacheMinInputTokens) continue;
-      const avgInputPerRequest = perReq && a.requests ? Math.round(a.input / a.requests) : null;
+      if (a.cacheRead > 0 || (a.input < THRESHOLDS.cacheMinInputTokens && !a.gaps.has("input"))) continue;
+      if (blank("no-caching", model, a, ["input", "cacheRead"])) continue;
+      const avgInputPerRequest = perReq && a.requests && !a.gaps.has("requests") ? Math.round(a.input / a.requests) : null;
       if (avgInputPerRequest !== null && avgInputPerRequest < THRESHOLDS.cacheMinInputPerRequest) continue;
       waste.push({ type: "no-caching", model, cost: round2(a.cost), inputTokens: a.input, cacheRead: 0, avgInputPerRequest });
     }
   }
 
-  if (need("runaway", ["date"])) {
+  if (need("runaway", ["date"]) && days.length <= THRESHOLDS.spikeMinHistoryDays) {
+    notChecked.push({ check: "runaway", needs: `more than ${THRESHOLDS.spikeMinHistoryDays} days with data` });
+  } else if (has("date")) {
     const byTeam = has("team");
     const series = new Map();
     for (const r of dated) {
@@ -390,7 +466,7 @@ export function analyze(files, opts = {}) {
   if (need("errors", ["requests", "errors"])) {
     const by = has("team") ? "team" : has("model") ? "model" : null;
     for (const [group, a] of sumBy(rows, (r) => (by ? r[by] : "all requests"))) {
-      if (!a.requests) continue;
+      if (blank("errors", group, a, ["requests", "errors"]) || !a.requests) continue;
       const errorRate = round1((a.errors / a.requests) * 100);
       if (errorRate >= THRESHOLDS.errorRateMax) waste.push({ type: "errors", group, errors: a.errors, requests: a.requests, errorRate, cost: round2(a.cost) });
     }
@@ -404,6 +480,8 @@ export function analyze(files, opts = {}) {
     files: files.map((f) => ({ file: f.file, rows: f.records.length, columns: Object.fromEntries(Object.entries(f.mapping).map(([k, h]) => [k, scrub(h)])) })),
     rows: rows.length,
     skipped,
+    longRows: files.filter((f) => f.longRows?.length).map((f) => ({ file: f.file, lines: f.longRows })),
+    totalRows,
     invalidDates,
     converted,
     costUnit: opts.costUnit ?? null,
@@ -411,6 +489,7 @@ export function analyze(files, opts = {}) {
     unstatedCurrency: currencies.size === 1 && unstated ? { rows: unstated, stated: [...currencies][0] } : null,
     period: days.length ? { from: days[0], to: days.at(-1), days: days.length } : null,
     total,
+    incomplete,
     breakdowns,
     waste,
     notChecked,
@@ -427,6 +506,15 @@ export function formatReport(a) {
   out.push("AI spend report");
   out.push(`Files: ${a.files.map((f) => `${f.file} (${int(f.rows)} rows)`).join(", ")}`);
   if (a.skipped) out.push(`Skipped rows with no numeric cost: ${int(a.skipped)}`);
+  for (const { file, lines } of a.longRows) {
+    const shown = lines.slice(0, 5).join(", ") + (lines.length > 5 ? ", ..." : "");
+    out.push(`Warning: ${file}: ${int(lines.length)} ${lines.length === 1 ? "row" : "rows"} with more cells than headers left out (${lines.length === 1 ? "line" : "lines"} ${shown}); quote values that contain commas. Every figure excludes them.`);
+  }
+  for (const t of a.totalRows) {
+    out.push(t.counted
+      ? `Warning: the trailing Total row in ${t.file} (line ${t.line}) does not equal the sum of the rows above, so it is counted as spend. Remove it if it is a summary.`
+      : `Skipped the trailing Total row in ${t.file} (line ${t.line}): it equals the sum of the rows above.`);
+  }
   if (a.invalidDates) out.push(`Rows with an unreadable date: ${int(a.invalidDates)}`);
   if (a.converted.length) out.push(`Converted from cents (${a.costUnit ? "--cost-unit cents" : "Anthropic cost report"}): ${a.converted.join(", ")}`);
   if (a.costUnit === "dollars") out.push("Amounts read as written (--cost-unit dollars)");
@@ -440,6 +528,8 @@ export function formatReport(a) {
     .filter(([k]) => a.total[k] !== undefined).map(([k, l]) => `${l} ${int(a.total[k])}`);
   if (usage.length) out.push(`Tokens and requests: ${usage.join(" · ")}`);
 
+  if (a.incomplete.length) out.push(`Not totalled (blank cells, or a column absent from some files): ${a.incomplete.join(", ")}`);
+
   for (const [dim, rows] of Object.entries(a.breakdowns)) {
     let list = rows;
     let note = "";
@@ -449,7 +539,7 @@ export function formatReport(a) {
     }
     const col = a.files.length === 1 && FIELD_OF[dim] ? a.files[0].columns[FIELD_OF[dim]] : null;
     out.push("", `By ${LABEL[dim] ?? dim.replace("+", " + ")}${col ? ` (column "${col}")` : ""}${note}`);
-    const w = Math.max(...list.map((r) => r.key.length), 4);
+    const w = list.reduce((max, r) => Math.max(max, r.key.length), 4);
     for (const r of list) out.push(`  ${r.key.padEnd(w)}  ${money(r.cost).padStart(12)}  ${String(r.share).padStart(5)}%`);
   }
 
@@ -459,7 +549,7 @@ export function formatReport(a) {
     if (w.type === "model-tier") {
       const ev = w.avgOutputPerRequest !== null
         ? `averaging ${int(w.avgOutputPerRequest)} output tokens per request (short: at most ${int(THRESHOLDS.shortOutputTokens)})`
-        : "output length per request not checkable (needs requests and output_tokens)";
+        : "output length per request not checkable (needs requests and output_tokens on every row)";
       out.push(`- model-tier: ${w.model} is a top-tier model with ${money(w.cost)}${cur} (${w.share}% of spend), ${ev}. Check whether a smaller tier handles these tasks.`);
     } else if (w.type === "no-caching") {
       const per = w.avgInputPerRequest !== null ? ` (${int(w.avgInputPerRequest)} per request)` : "";
@@ -471,7 +561,7 @@ export function formatReport(a) {
     }
   }
   if (a.notChecked.length) {
-    out.push("", "Checks not run (missing columns)");
+    out.push("", "Checks not run");
     for (const n of a.notChecked) out.push(`- ${n.check}: needs ${n.needs}`);
   }
   if (a.missing.length) {

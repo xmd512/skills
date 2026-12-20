@@ -6,3 +6,5 @@ Sources: [Linear MCP](https://linear.app/docs/mcp) · [API](https://linear.app/d
 - **Columns:** `workflowStates { nodes { id name type } }` (per team)
 - **Move:** `issueUpdate(id: "ABC-1", input: { stateId: "…" })`
 - **Links:** put `ABC-1` in the branch name; Linear links PRs automatically.
+
+When exporting the board for `scripts/next-ticket.mjs`, set each item's `key` (e.g. `PROJ-12`) so `Depends on: PROJ-12` is honoured.

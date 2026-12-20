@@ -23,7 +23,7 @@ Ask before each change. Show the command, run it, and verify with a read-only ca
 6. **Templates.** Offer `.github/pull_request_template.md` and an issue template built from [templates.md](templates.md), if the repo has none.
 7. **CI automation** (GitHub; adapt for other hosts). Offer [../templates/github-actions/](../templates/github-actions/):
    - `in-production.yml` + `in-production.mjs`: Done → In Production after a successful production deploy. Needs the `PROJECT_TOKEN` secret and the repo variables `PROJECT_ID`, `STATUS_FIELD_ID`, `IN_PRODUCTION_OPTION_ID` (and optionally `STATUS_FIELD_NAME` and `DONE_STATUS` for custom boards).
-8. **Branch protection.** Ask the human to require a PR review on the default branch. It's the real guard against an agent merging.
    - `auto-label.yml` + `labeler.yml`: labels PRs from changed paths, using only labels that already exist.
    - `auto-assign.yml`: assigns the PR author.
+8. **Branch protection.** Ask the human to require a PR review on the default branch. It's the real guard against an agent merging.
 9. **Smoke test.** `scripts/next-ticket.mjs` on a board export, or `scripts/agent-loop.sh … --dry-run`, prints the ticket it would pick.

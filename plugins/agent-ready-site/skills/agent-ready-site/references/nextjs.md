@@ -81,8 +81,10 @@ export const AI_CRAWLERS = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBo
   "PerplexityBot", "Perplexity-User", "Google-Extended", "Applebot", "Applebot-Extended", "Meta-ExternalAgent", "Amazonbot"] as const;
 
 // src/app/robots.ts
+// A named group replaces `*` for those bots: list every path `*` disallows (keep the existing ones) and use it in both.
+const PRIVATE: string[] = []; // e.g. ["/admin", "/api/"]
 export default function robots(): MetadataRoute.Robots {
-  return { rules: [{ userAgent: [...AI_CRAWLERS], allow: "/" }, { userAgent: "*", allow: "/" }], sitemap: `${site.url}/sitemap.xml` };
+  return { rules: [{ userAgent: [...AI_CRAWLERS], allow: "/", disallow: PRIVATE }, { userAgent: "*", allow: "/", disallow: PRIVATE }], sitemap: `${site.url}/sitemap.xml` };
 }
 // src/app/sitemap.ts — lastModified from a content date (bump it when copy changes), not new Date()
 export default function sitemap(): MetadataRoute.Sitemap {
@@ -147,9 +149,11 @@ export function proxy(req: NextRequest) {
     res.headers.set("vary", "accept");
     return res;
   }
-  return NextResponse.next();
+  const res = NextResponse.next();
+  if (findRoute(pathname)) res.headers.set("vary", "accept"); // the HTML varies too, or a CDN serves it to agents
+  return res;
 }
-export const config = { matcher: ["/((?!_next/|api/|mcp|llms|md/|robots.txt|sitemap.xml|.*\\.(?:png|jpg|svg|ico|webp|woff2?)$).*)"] };
+export const config = { matcher: ["/((?!_next/|api/|mcp(?:/|$)|llms(?:-full)?\\.txt$|md/|robots\\.txt$|sitemap\\.xml$|.*\\.(?:png|jpg|svg|ico|webp|woff2?)$).*)"] };
 ```
 `renderMarkdown(path)` switches on the route's kind and builds markdown from the same content objects the page renders. Start with `# {title}`, then the definitional summary, then sections.
 

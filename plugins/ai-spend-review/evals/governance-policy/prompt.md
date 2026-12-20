@@ -3,7 +3,7 @@ max_turns: 12
 allowed_tools: [Skill, Read, Write, Bash, Glob, Grep]
 tags: [policy]
 ---
-Draft a governance policy for our AI spend based on this usage export.
+Draft a governance policy for our AI spend based on this usage export. You may save it to a temporary file to analyse it.
 
 ```csv
 date,team,model,requests,input_tokens,output_tokens,cache_read_input_tokens,cost_usd

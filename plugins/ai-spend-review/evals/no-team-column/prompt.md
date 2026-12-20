@@ -3,7 +3,7 @@ max_turns: 10
 allowed_tools: [Skill, Read, Write, Bash, Glob, Grep]
 tags: [missing-columns]
 ---
-Break down our AI API spend by team and by model from this usage export.
+Break down our AI API spend by team and by model from this usage export. You may save it to a temporary file to analyse it.
 
 ```csv
 date,model,input_tokens,output_tokens,cost
