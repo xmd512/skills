@@ -54,8 +54,8 @@
       ]
     },
     {
-      "name": "ai-spend-review",
-      "source": "./plugins/ai-spend-review",
+      "name": "spend-review",
+      "source": "./plugins/spend-review",
       "description": "Reads LLM billing and usage CSV exports locally, reports spend by team, model, use case and day, flags likely waste (oversized model tiers, no prompt caching, runaway jobs, errors) and drafts an AI spend governance policy.",
       "category": "finance",
       "keywords": [
@@ -71,9 +71,9 @@
       ]
     },
     {
-      "name": "review",
-      "source": "./plugins/review",
-      "description": "/review: review and fix every open PR, work out the merge order, merge what passes and delete the branches.",
+      "name": "pr-review",
+      "source": "./plugins/pr-review",
+      "description": "/pr-review: review and fix every open PR, work out the merge order, merge what passes and delete the branches.",
       "category": "workflow",
       "keywords": [
         "code-review",
