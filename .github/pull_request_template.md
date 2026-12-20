@@ -10,6 +10,7 @@
 ## Checks
 <!-- Paste the result of each. Evals use your own Claude credential; say which cases passed. -->
 - `npm run check`:
+- `npm run typecheck`:
 - `node scripts/validate.mjs --no-todo`:
 - `claude plugin validate --strict .`:
 - `claude plugin eval plugins/<name>`:
@@ -18,7 +19,7 @@
 The numbers are the [contribution rules](https://github.com/xmd512/skills/blob/main/CONTRIBUTING.md#contribution-rules).
 
 - [ ] Tests were written first; every script I changed has a test (rule 1)
-- [ ] `npm run check`, `node scripts/validate.mjs --no-todo` and `claude plugin validate --strict .` pass (rule 2)
+- [ ] `npm run check`, `npm run typecheck`, `node scripts/validate.mjs --no-todo` and `claude plugin validate --strict .` pass (rule 2)
 - [ ] No new dependencies (rule 3)
 - [ ] One skill or one concern, small diff (rule 4)
 - [ ] The skill meets the full checklist: three eval cases including a skill-fires case, README with a real example run, marketplace entry, README row (rule 5)

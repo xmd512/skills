@@ -53,7 +53,96 @@ export const ALIASES = {
   currency: ["currency", "currency_code", "billing_currency", "billingcurrency", "line_item_currency_code", "amount_currency"],
 };
 
+/**
+ * Canonical field to the header that holds it; a field with no column is absent.
+ * @typedef {Record<string, string>} Mapping
+ */
+/** @typedef {Record<string, string>} CsvRecord One data row, keyed by header. */
+
+/**
+ * One loaded CSV file. `lines` and `longRows` are source line numbers.
+ * @typedef {object} UsageFile
+ * @property {string} file
+ * @property {Mapping} mapping
+ * @property {string[]} [missing]
+ * @property {CsvRecord[]} records
+ * @property {number[]} [lines]
+ * @property {number[]} [longRows]
+ */
+
+/**
+ * @typedef {object} AnalyzeOptions
+ * @property {string[]} [group]
+ * @property {RegExp} [topTier]
+ * @property {string} [costUnit] "cents" or "dollars"
+ * @property {string} [dateOrder] "dmy" or "mdy"
+ */
+
+/**
+ * @typedef {object} ParsedArgs
+ * @property {string[]} files
+ * @property {boolean} json
+ * @property {string[]} group
+ * @property {Record<string, string>} overrides
+ * @property {RegExp | undefined} topTier
+ * @property {string} [costUnit]
+ * @property {string} [dateOrder]
+ */
+
+/**
+ * One billing row. Labels are null when the file has no such column;
+ * counts are null for a blank cell and undefined when the column is absent.
+ * @typedef {object} Row
+ * @property {number} cost
+ * @property {string | null} model
+ * @property {string | null} team
+ * @property {string | null} use_case
+ * @property {string | null} date
+ * @property {number | null | undefined} input
+ * @property {number | null | undefined} output
+ * @property {number | null | undefined} cacheRead
+ * @property {number | null | undefined} cacheWrite
+ * @property {number | null | undefined} requests
+ * @property {number | null | undefined} errors
+ */
+
+/** @typedef {{ cost: number, input: number, output: number, cacheRead: number, requests: number, errors: number, gaps: Set<string> }} Sums */
+/** @typedef {{ cost: number, input?: number, output?: number, cacheRead?: number, cacheWrite?: number, requests?: number, errors?: number }} Totals */
+/** @typedef {{ key: string, cost: number, share: number }} BreakdownEntry */
+/** @typedef {{ file: string, line: number, counted: boolean }} TotalRow */
+
+/**
+ * @typedef {{ type: "model-tier", model: string, cost: number, share: number, avgOutputPerRequest: number | null }
+ *   | { type: "no-caching", model: string, cost: number, inputTokens: number, cacheRead: number, avgInputPerRequest: number | null }
+ *   | { type: "runaway", group: string, date: string, cost: number, median: number, ratio: number }
+ *   | { type: "errors", group: string, errors: number, requests: number, errorRate: number, cost: number }} Waste
+ */
+
+/**
+ * @typedef {object} Analysis
+ * @property {{ file: string, rows: number, columns: Record<string, string> }[]} files
+ * @property {number} rows
+ * @property {number} skipped
+ * @property {{ file: string, lines: number[] }[]} longRows
+ * @property {TotalRow[]} totalRows
+ * @property {number} invalidDates
+ * @property {string[]} converted
+ * @property {string | null} costUnit
+ * @property {string | null} currency
+ * @property {{ rows: number, stated: string } | null} unstatedCurrency
+ * @property {{ from: string, to: string, days: number } | null} period
+ * @property {Totals} total
+ * @property {string[]} incomplete
+ * @property {Record<string, BreakdownEntry[]>} breakdowns
+ * @property {Waste[]} waste
+ * @property {{ check: string, needs: string }[]} notChecked
+ * @property {{ field: string, files: string[], effect: string }[]} missing
+ */
+
+/** @typedef {{ code: number, stdout: string, stderr: string }} RunResult */
+
 const REPORTED_FIELDS = ["cost", "model", "team", "use_case", "date", "input_tokens", "output_tokens", "cache_read", "cache_creation", "requests", "errors"];
+/** @type {Record<string, string>} */
 const EFFECT = {
   cost: "no spend figures",
   model: "spend by model and the model-tier and caching checks skipped",
@@ -68,15 +157,21 @@ const EFFECT = {
   errors: "error-rate check skipped",
 };
 export const DIMENSIONS = ["team", "model", "use_case", "day"];
+/** @type {Record<string, string>} */
 const FIELD_OF = { team: "team", model: "model", use_case: "use_case", day: "date" };
 
 export class UsageError extends Error {}
 export class DataError extends Error {}
 
+/** @param {string} h */
 const normalise = (h) => h.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+/** @param {number} n */
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+/** @param {number} n */
 const round1 = (n) => Math.round((n + Number.EPSILON) * 10) / 10;
+/** @param {number} n */
 const money = (n) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** @param {number} n */
 const int = (n) => n.toLocaleString("en-US");
 
 /** Key and email shapes that must never be printed, wherever they appear in a value. */
@@ -86,20 +181,30 @@ const RAW_KEY_COLUMN = /^(api_?)?(key|secret|token)(_(value|hash))?$/;
 /** Columns that identify a person: values are numbered, so no part of a name is shown. */
 const PERSON_COLUMN = /^(user(_(id|name|email))?|e_?mail(_address)?)$/;
 
+/** @param {string} s */
 const hide = (s) => (s.includes("@") ? `${s[0]}…${s.slice(s.indexOf("@"))}` : s.length > 12 ? `${s.slice(0, 4)}…${s.slice(-4)}` : `…${s.slice(-2)}`);
+/** @param {unknown} text */
 export const scrub = (text) => String(text).replace(SECRET, hide);
 
 /** Masks labels, numbering the ones that would otherwise merge two different raw values. */
 function labeller() {
+  /** @type {Map<string, string>} */
   const byRaw = new Map();
+  /** @type {Set<string>} */
   const taken = new Set();
   let people = 0;
+  /**
+   * @param {string} raw
+   * @param {boolean} wholeValue
+   * @param {boolean} person
+   * @returns {string}
+   */
   return (raw, wholeValue, person) => {
     const id = `${wholeValue}:${person}:${raw}`;
-    if (byRaw.has(id)) return byRaw.get(id);
+    if (byRaw.has(id)) return /** @type {string} */ (byRaw.get(id));
     if (person) {
       byRaw.set(id, `user #${++people}`);
-      return byRaw.get(id);
+      return /** @type {string} */ (byRaw.get(id));
     }
     const masked = wholeValue ? hide(raw) : scrub(raw);
     let label = masked;
@@ -110,10 +215,17 @@ function labeller() {
   };
 }
 
-/** RFC 4180 CSV parser: quoted fields, "" escapes, commas and newlines in quotes, CRLF, BOM. */
+/**
+ * RFC 4180 CSV parser: quoted fields, "" escapes, commas and newlines in quotes, CRLF, BOM.
+ * @param {string} text
+ * @param {number[]} [lines] receives the source line each returned row starts on
+ * @returns {string[][]}
+ */
 export function parseCsv(text, lines = []) {
   const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  /** @type {string[][]} */
   const rows = [];
+  /** @type {string[]} */
   let row = [];
   let field = "";
   let quoted = false;
@@ -147,11 +259,19 @@ export function parseCsv(text, lines = []) {
   return rows;
 }
 
-/** Map headers to canonical fields. `overrides` is { field: "Exact Header" }. */
+/**
+ * Map headers to canonical fields. `overrides` is { field: "Exact Header" }.
+ * @param {string[]} headers
+ * @param {Record<string, string>} [overrides]
+ * @returns {{ mapping: Mapping, missing: string[] }}
+ */
 export function mapColumns(headers, overrides = {}) {
+  /** @type {Map<string, string>} */
   const byNorm = new Map();
   for (const h of headers) if (!byNorm.has(normalise(h))) byNorm.set(normalise(h), h);
+  /** @type {Mapping} */
   const mapping = {};
+  /** @type {Set<string>} */
   const used = new Set();
   for (const [field, header] of Object.entries(overrides)) {
     if (!headers.includes(header)) throw new UsageError(`--map ${field}=${header}: no column named "${header}" (columns: ${headers.map(scrub).join(", ")})`);
@@ -166,28 +286,38 @@ export function mapColumns(headers, overrides = {}) {
   return { mapping, missing: REPORTED_FIELDS.filter((f) => !mapping[f]) };
 }
 
-/** Read one CSV file into { file, mapping, missing, records }. */
+/**
+ * Read one CSV file into { file, mapping, missing, records }.
+ * @param {string} path
+ * @param {Record<string, string>} [overrides]
+ * @returns {UsageFile}
+ */
 export function loadFile(path, overrides = {}) {
   let text;
   try {
     text = readFileSync(path, "utf8");
-  } catch (e) {
+  } catch (err) {
+    const e = /** @type {NodeJS.ErrnoException} */ (err);
     if (e.code === "ENOENT") throw new DataError(`file not found: ${path}`);
     if (e.code === "EISDIR") throw new DataError(`not a file: ${path}`);
     throw new DataError(`cannot read ${path}: ${e.code ?? e.message}`);
   }
   let rows;
+  /** @type {number[]} */
   const lines = [];
   try {
     rows = parseCsv(text, lines);
   } catch (e) {
-    throw new DataError(`${basename(path)}: ${e.message}`);
+    throw new DataError(`${basename(path)}: ${/** @type {Error} */ (e).message}`);
   }
   if (rows.length === 0) throw new DataError(`${basename(path)}: file is empty`);
   const [headers, ...body] = rows;
   // A row with cells past the last header has shifted columns (an unquoted 1,234.50 reads as 1), so it is left out.
+  /** @type {CsvRecord[]} */
   const records = [];
+  /** @type {number[]} */
   const kept = [];
+  /** @type {number[]} */
   const longRows = [];
   for (const [i, cells] of body.entries()) {
     if (cells.slice(headers.length).some((c) => c.trim() !== "")) { longRows.push(lines[i + 1]); continue; }
@@ -198,24 +328,42 @@ export function loadFile(path, overrides = {}) {
   return { file: basename(path), ...mapColumns(headers, overrides), records, lines: kept, longRows };
 }
 
+/** @param {unknown} raw */
 const stripSymbols = (raw) => String(raw ?? "").trim().replace(/^\((.*)\)$/, "-$1").replace(/[$€£¥\s]|USD|EUR|GBP/gi, "");
-/** The currency a cost cell is written in (`$` counts as USD), or null when it shows none. */
+/**
+ * The currency a cost cell is written in (`$` counts as USD), or null when it shows none.
+ * @param {unknown} raw
+ */
 const cellCurrency = (raw) => {
   const found = String(raw ?? "").match(/[$€£¥]|USD|EUR|GBP/i)?.[0].toUpperCase();
-  return found ? ({ $: "USD", "€": "EUR", "£": "GBP", "¥": "JPY" }[found] ?? found) : null;
+  return found ? (/** @type {Record<string, string | undefined>} */ ({ $: "USD", "€": "EUR", "£": "GBP", "¥": "JPY" })[found] ?? found) : null;
 };
-/** `$` and `¥` are shared by several currencies, so they agree with any of these. */
+/**
+ * `$` and `¥` are shared by several currencies, so they agree with any of these.
+ * @type {Record<string, RegExp | undefined>}
+ */
 const SHARES_SYMBOL = { USD: /^(USD|AUD|CAD|NZD|SGD|HKD|MXN)$/, JPY: /^(JPY|CNY)$/ };
+/**
+ * @param {string} symbol
+ * @param {string} stated
+ */
 const agrees = (symbol, stated) => symbol === stated || Boolean(SHARES_SYMBOL[symbol]?.test(stated));
 const THOUSANDS = /^[-+]?[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/;
 
-/** True for numbers written with a decimal comma or dot grouping, such as 0,25 or 1.234,56. */
+/**
+ * True for numbers written with a decimal comma or dot grouping, such as 0,25 or 1.234,56.
+ * @param {unknown} raw
+ */
 const isEuropeanNumber = (raw) => {
   const s = stripSymbols(raw);
   return /^-?[-+]?[\d.,]*\d[\d.,]*$/.test(s) && ((s.includes(",") && !THOUSANDS.test(s)) || s.split(".").length > 2);
 };
 
-/** Parse a money or count cell. Returns null when it isn't a number. */
+/**
+ * Parse a money or count cell. Returns null when it isn't a number.
+ * @param {unknown} raw
+ * @returns {number | null}
+ */
 export function parseNumber(raw) {
   let s = stripSymbols(raw);
   if (THOUSANDS.test(s)) s = s.replaceAll(",", "");
@@ -225,12 +373,24 @@ export function parseNumber(raw) {
 
 const SLASH_DATE = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{4}|\d{2})(?!\d)/;
 
-/** Which of day or month a slash date's parts prove comes first, or null when they prove neither. */
+/**
+ * Which of day or month a slash date's parts prove comes first, or null when they prove neither.
+ * @param {number} first
+ * @param {number} second
+ */
 const provenOrder = (first, second) => (first > 12 && second <= 12 ? "dmy" : second > 12 && first <= 12 ? "mdy" : null);
 
-/** Decide dmy or mdy from a whole date column. Never guesses: throws when the column can't say. */
+/**
+ * Decide dmy or mdy from a whole date column. Never guesses: throws when the column can't say.
+ * @param {unknown[]} values
+ * @param {string | undefined} forced
+ * @param {string} where
+ * @returns {string | undefined}
+ */
 function dateOrder(values, forced, where) {
+  /** @type {Set<string>} */
   const proven = new Set();
+  /** @type {string | null} */
   let ambiguous = null;
   for (const v of values) {
     const m = String(v ?? "").trim().match(SLASH_DATE);
@@ -247,7 +407,12 @@ function dateOrder(values, forced, where) {
   return forced ?? found;
 }
 
-/** Normalise a date or timestamp cell to YYYY-MM-DD, or null. `order` (dmy|mdy) reads slash dates. */
+/**
+ * Normalise a date or timestamp cell to YYYY-MM-DD, or null. `order` (dmy|mdy) reads slash dates.
+ * @param {unknown} raw
+ * @param {string} [order]
+ * @returns {string | null}
+ */
 export function parseDate(raw, order) {
   const s = String(raw ?? "").trim();
   const iso = s.match(/^(\d{4}-\d{2}-\d{2})/);
@@ -269,25 +434,40 @@ export function parseDate(raw, order) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+/** @param {number[]} xs */
 const median = (xs) => {
   const s = [...xs].sort((a, b) => a - b);
   const m = Math.floor(s.length / 2);
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
+/**
+ * @param {Row[]} rows
+ * @param {(r: Row) => string} keyOf
+ * @param {number} total
+ * @param {boolean} [sortByKey]
+ * @returns {BreakdownEntry[]}
+ */
 function breakdown(rows, keyOf, total, sortByKey = false) {
+  /** @type {Map<string, number>} */
   const acc = new Map();
   for (const r of rows) acc.set(keyOf(r), (acc.get(keyOf(r)) ?? 0) + r.cost);
   const out = [...acc].map(([key, cost]) => ({ key, cost: round2(cost), share: total ? round1((cost / total) * 100) : 0 }));
   return out.sort(sortByKey ? (a, b) => a.key.localeCompare(b.key) : (a, b) => b.cost - a.cost || a.key.localeCompare(b.key));
 }
 
+/**
+ * @param {Row[]} rows
+ * @param {(r: Row) => string} keyOf
+ */
 function sumBy(rows, keyOf) {
+  /** @type {Map<string, Sums>} */
   const acc = new Map();
   for (const r of rows) {
     const k = keyOf(r);
+    /** @type {Sums} */
     const a = acc.get(k) ?? { cost: 0, input: 0, output: 0, cacheRead: 0, requests: 0, errors: 0, gaps: new Set() };
-    for (const f of ["input", "output", "cacheRead", "requests", "errors"]) if (r[f] === null) a.gaps.add(f);
+    for (const f of /** @type {const} */ (["input", "output", "cacheRead", "requests", "errors"])) if (r[f] === null) a.gaps.add(f);
     a.cost += r.cost; a.input += r.input ?? 0; a.output += r.output ?? 0; a.cacheRead += r.cacheRead ?? 0;
     a.requests += r.requests ?? 0; a.errors += r.errors ?? 0;
     acc.set(k, a);
@@ -295,7 +475,10 @@ function sumBy(rows, keyOf) {
   return acc;
 }
 
-/** The legacy cost_report export: an `amount` column next to `cost_type`. */
+/**
+ * The legacy cost_report export: an `amount` column next to `cost_type`.
+ * @param {UsageFile} f
+ */
 const isAnthropicCostReport = (f) => {
   const headers = Object.keys(f.records[0] ?? {}).map((h) => h.toLowerCase());
   return f.mapping.cost?.toLowerCase() === "amount" && headers.includes("cost_type");
@@ -304,9 +487,12 @@ const isAnthropicCostReport = (f) => {
 /**
  * The trailing row of an export when it is labelled "Total": its line, and whether it stays counted.
  * It is left out only when its amount equals the sum of the rows above.
+ * @param {UsageFile} f
+ * @returns {TotalRow | null}
  */
 function trailingTotal(f) {
-  const last = f.records.at(-1);
+  // Read only past the length check below, so it is a row whenever it is used.
+  const last = /** @type {CsvRecord} */ (f.records.at(-1));
   if (f.records.length < 2 || !Object.values(last).some((v) => /^\s*total:?\s*$/i.test(v))) return null;
   const amount = parseNumber(last[f.mapping.cost]);
   if (amount === null) return null;
@@ -320,19 +506,29 @@ const NUMERIC_FIELDS = ["cost", "input_tokens", "output_tokens", "cache_read", "
  * Analyse loaded files. Pure: same input, same output.
  * opts.group: dimensions to combine, e.g. ["team", "model"]. opts.topTier: RegExp.
  * opts.costUnit: "cents" or "dollars" for every file, overriding detection. opts.dateOrder: "dmy" or "mdy".
+ * @param {UsageFile[]} files
+ * @param {AnalyzeOptions} [opts]
+ * @returns {Analysis}
  */
 export function analyze(files, opts = {}) {
   const topTier = opts.topTier ?? TOP_TIER;
+  /** @param {string} field */
   const has = (field) => files.every((f) => f.mapping[field]);
+  /** @param {string} field */
   const hasAny = (field) => files.some((f) => f.mapping[field]);
   for (const f of files) if (!f.mapping.cost) throw new DataError(`${f.file}: no cost column found (looked for ${ALIASES.cost.slice(0, 6).join(", ")}, ...). Pass --map cost="<column>"`);
 
+  /** @type {Row[]} */
   const rows = [];
   let skipped = 0;
   let invalidDates = 0;
+  /** @type {TotalRow[]} */
   const totalRows = [];
+  /** @type {Set<string>} */
   const currencies = new Set();
+  /** @type {Set<string>} */
   const symbols = new Set();
+  /** @type {string[]} */
   const converted = [];
   let unstated = 0;
   const label = labeller();
@@ -361,7 +557,13 @@ export function analyze(files, opts = {}) {
       const symbol = cellCurrency(rec[m.cost]);
       if (symbol) symbols.add(symbol);
       // Blank or unreadable cells stay null: unknown is not zero.
+      /** @param {string} field */
       const num = (field) => (m[field] ? parseNumber(rec[m[field]]) : undefined);
+      /**
+       * @param {string} field
+       * @param {boolean} [wholeValue]
+       * @param {boolean} [person]
+       */
       const text = (field, wholeValue = false, person = false) => {
         if (!m[field]) return null;
         const value = String(rec[m[field]]).trim();
@@ -385,35 +587,54 @@ export function analyze(files, opts = {}) {
   if (clash) throw new DataError(`mixed currencies: cost cells are written in ${clash} but the currency is stated as ${[...currencies].join(", ")}; split the files by currency or fix the export`);
 
   const totalRaw = rows.reduce((s, r) => s + r.cost, 0);
+  /** @type {Totals} */
   const total = { cost: round2(totalRaw) };
+  /** @type {string[]} */
   const incomplete = [];
-  for (const [k, field] of [["input", "input_tokens"], ["output", "output_tokens"], ["cacheRead", "cache_read"], ["cacheWrite", "cache_creation"], ["requests", "requests"], ["errors", "errors"]]) {
+  for (const [k, field] of /** @type {const} */ ([["input", "input_tokens"], ["output", "output_tokens"], ["cacheRead", "cache_read"], ["cacheWrite", "cache_creation"], ["requests", "requests"], ["errors", "errors"]])) {
     if (!hasAny(field)) continue;
     // A sum over blank cells, or over files without the column, would understate, so it isn't stated at all.
     if (rows.some((r) => r[k] === null || r[k] === undefined)) incomplete.push(field);
     else total[k] = rows.reduce((s, r) => s + (r[k] ?? 0), 0);
   }
 
-  const dated = rows.filter((r) => r.date);
+  const dated = /** @type {(Row & { date: string })[]} */ (rows.filter((r) => r.date));
   const days = [...new Set(dated.map((r) => r.date))].sort();
-  const keyFns = { team: (r) => r.team, model: (r) => r.model, use_case: (r) => r.use_case, day: (r) => r.date ?? "(no date)" };
+  // A label is read only for a column every file has (`has`, `need`), where it is never null.
+  /** @type {Record<string, (r: Row) => string>} */
+  const keyFns = { team: (r) => /** @type {string} */ (r.team), model: (r) => /** @type {string} */ (r.model), use_case: (r) => /** @type {string} */ (r.use_case), day: (r) => r.date ?? "(no date)" };
 
+  /** @type {Record<string, BreakdownEntry[]>} */
   const breakdowns = {};
   for (const dim of DIMENSIONS) if (has(FIELD_OF[dim])) breakdowns[dim] = breakdown(rows, keyFns[dim], totalRaw, dim === "day");
-  if (opts.group?.length > 1 && opts.group.every((d) => has(FIELD_OF[d]))) {
-    breakdowns[opts.group.join("+")] = breakdown(rows, (r) => opts.group.map((d) => keyFns[d](r)).join(" / "), totalRaw);
+  const group = opts.group ?? [];
+  if (group.length > 1 && group.every((d) => has(FIELD_OF[d]))) {
+    breakdowns[group.join("+")] = breakdown(rows, (r) => group.map((d) => keyFns[d](r)).join(" / "), totalRaw);
   }
 
   // --- Waste heuristics (see references/heuristics.md) ---
+  /** @type {Waste[]} */
   const waste = [];
+  /** @type {Analysis["notChecked"]} */
   const notChecked = [];
+  /** @type {Record<string, string>} */
   const FIELD_NAME = { input: "input_tokens", output: "output_tokens", cacheRead: "cache_read", requests: "requests", errors: "errors" };
-  /** Records a check skipped for one group because some of its cells are blank. */
+  /**
+   * Records a check skipped for one group because some of its cells are blank.
+   * @param {string} check
+   * @param {string} group
+   * @param {Sums} a
+   * @param {string[]} fields
+   */
   const blank = (check, group, a, fields) => {
     const gaps = fields.filter((f) => a.gaps.has(f));
     if (gaps.length) notChecked.push({ check: `${check} (${group})`, needs: `a value in every row for ${gaps.map((f) => FIELD_NAME[f]).join(", ")}` });
     return gaps.length > 0;
   };
+  /**
+   * @param {string} check
+   * @param {string[]} fields
+   */
   const need = (check, fields) => {
     const absent = fields.filter((f) => !has(f));
     if (absent.length) notChecked.push({ check, needs: absent.join(", ") });
@@ -422,7 +643,7 @@ export function analyze(files, opts = {}) {
 
   if (need("model-tier", ["model"])) {
     const canAvg = has("requests") && has("output_tokens");
-    for (const [model, a] of sumBy(rows, (r) => r.model)) {
+    for (const [model, a] of sumBy(rows, (r) => /** @type {string} */ (r.model))) {
       const share = totalRaw ? round1((a.cost / totalRaw) * 100) : 0;
       if (!topTier.test(model) || share < THRESHOLDS.topTierMinShare) continue;
       const avgOutputPerRequest = canAvg && a.requests && !a.gaps.has("output") && !a.gaps.has("requests") ? Math.round(a.output / a.requests) : null;
@@ -433,7 +654,7 @@ export function analyze(files, opts = {}) {
 
   if (need("no-caching", ["model", "input_tokens", "cache_read"])) {
     const perReq = has("requests");
-    for (const [model, a] of sumBy(rows, (r) => r.model)) {
+    for (const [model, a] of sumBy(rows, (r) => /** @type {string} */ (r.model))) {
       if (a.cacheRead > 0 || (a.input < THRESHOLDS.cacheMinInputTokens && !a.gaps.has("input"))) continue;
       if (blank("no-caching", model, a, ["input", "cacheRead"])) continue;
       const avgInputPerRequest = perReq && a.requests && !a.gaps.has("requests") ? Math.round(a.input / a.requests) : null;
@@ -446,9 +667,10 @@ export function analyze(files, opts = {}) {
     notChecked.push({ check: "runaway", needs: `more than ${THRESHOLDS.spikeMinHistoryDays} days with data` });
   } else if (has("date")) {
     const byTeam = has("team");
+    /** @type {Map<string, Map<string, number>>} */
     const series = new Map();
     for (const r of dated) {
-      const g = byTeam ? r.team : "total";
+      const g = byTeam ? /** @type {string} */ (r.team) : "total";
       const s = series.get(g) ?? new Map();
       s.set(r.date, (s.get(r.date) ?? 0) + r.cost);
       series.set(g, s);
@@ -465,7 +687,7 @@ export function analyze(files, opts = {}) {
 
   if (need("errors", ["requests", "errors"])) {
     const by = has("team") ? "team" : has("model") ? "model" : null;
-    for (const [group, a] of sumBy(rows, (r) => (by ? r[by] : "all requests"))) {
+    for (const [group, a] of sumBy(rows, (r) => (by ? /** @type {string} */ (r[by]) : "all requests"))) {
       if (blank("errors", group, a, ["requests", "errors"]) || !a.requests) continue;
       const errorRate = round1((a.errors / a.requests) * 100);
       if (errorRate >= THRESHOLDS.errorRateMax) waste.push({ type: "errors", group, errors: a.errors, requests: a.requests, errorRate, cost: round2(a.cost) });
@@ -480,14 +702,14 @@ export function analyze(files, opts = {}) {
     files: files.map((f) => ({ file: f.file, rows: f.records.length, columns: Object.fromEntries(Object.entries(f.mapping).map(([k, h]) => [k, scrub(h)])) })),
     rows: rows.length,
     skipped,
-    longRows: files.filter((f) => f.longRows?.length).map((f) => ({ file: f.file, lines: f.longRows })),
+    longRows: files.filter((f) => f.longRows?.length).map((f) => ({ file: f.file, lines: /** @type {number[]} */ (f.longRows) })),
     totalRows,
     invalidDates,
     converted,
     costUnit: opts.costUnit ?? null,
     currency: currencies.size === 1 && !unstated ? [...currencies][0] : null,
     unstatedCurrency: currencies.size === 1 && unstated ? { rows: unstated, stated: [...currencies][0] } : null,
-    period: days.length ? { from: days[0], to: days.at(-1), days: days.length } : null,
+    period: days.length ? { from: days[0], to: /** @type {string} */ (days.at(-1)), days: days.length } : null,
     total,
     incomplete,
     breakdowns,
@@ -497,9 +719,14 @@ export function analyze(files, opts = {}) {
   };
 }
 
+/** @type {Record<string, string | undefined>} */
 const LABEL = { team: "team / project / key", model: "model", use_case: "use case", day: "day" };
 
-/** Render an analysis as a plain-text report. Prints only values present in `a`. */
+/**
+ * Render an analysis as a plain-text report. Prints only values present in `a`.
+ * @param {Analysis} a
+ * @returns {string}
+ */
 export function formatReport(a) {
   const out = [];
   const cur = a.currency ? ` ${a.currency}` : "";
@@ -524,8 +751,8 @@ export function formatReport(a) {
     ? ` (currency not confirmed: ${int(u.rows)} row(s) state no currency, the rest state ${u.stated}; check they match before relying on this total)`
     : a.currency ? "" : " (currency not stated in the data)";
   out.push(`Total: ${money(a.total.cost)}${cur}${note}`);
-  const usage = [["input", "input"], ["output", "output"], ["cacheRead", "cache read"], ["cacheWrite", "cache write"], ["requests", "requests"], ["errors", "errors"]]
-    .filter(([k]) => a.total[k] !== undefined).map(([k, l]) => `${l} ${int(a.total[k])}`);
+  const usage = /** @type {const} */ ([["input", "input"], ["output", "output"], ["cacheRead", "cache read"], ["cacheWrite", "cache write"], ["requests", "requests"], ["errors", "errors"]])
+    .filter(([k]) => a.total[k] !== undefined).map(([k, l]) => `${l} ${int(/** @type {number} */ (a.total[k]))}`);
   if (usage.length) out.push(`Tokens and requests: ${usage.join(" · ")}`);
 
   if (a.incomplete.length) out.push(`Not totalled (blank cells, or a column absent from some files): ${a.incomplete.join(", ")}`);
@@ -573,8 +800,13 @@ export function formatReport(a) {
 
 const USAGE = "usage: node analyze.mjs <file.csv>... [--json] [--group team,model] [--map field=Column]... [--top-tier <regex>] [--cost-unit cents|dollars] [--date-order dmy|mdy]";
 
-/** Parse argv; returns { files, json, group, overrides, topTier } or throws UsageError. */
+/**
+ * Parse argv; returns { files, json, group, overrides, topTier } or throws UsageError.
+ * @param {string[]} argv
+ * @returns {ParsedArgs}
+ */
 export function parseArgs(argv) {
+  /** @type {ParsedArgs} */
   const opts = { files: [], json: false, group: [], overrides: {}, topTier: undefined };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -584,7 +816,7 @@ export function parseArgs(argv) {
     };
     if (a === "--json") opts.json = true;
     else if (a === "--cost-unit" || a === "--date-order") {
-      const [key, allowed] = a === "--cost-unit" ? ["costUnit", ["cents", "dollars"]] : ["dateOrder", ["dmy", "mdy"]];
+      const [key, allowed] = /** @type {["costUnit" | "dateOrder", string[]]} */ (a === "--cost-unit" ? ["costUnit", ["cents", "dollars"]] : ["dateOrder", ["dmy", "mdy"]]);
       opts[key] = value();
       if (!allowed.includes(opts[key])) throw new UsageError(`${a} accepts ${allowed.join(" or ")}`);
     }
@@ -606,7 +838,11 @@ export function parseArgs(argv) {
   return opts;
 }
 
-/** CLI entry as a pure function: returns { code, stdout, stderr }. */
+/**
+ * CLI entry as a pure function: returns { code, stdout, stderr }.
+ * @param {string[]} argv
+ * @returns {RunResult}
+ */
 export function run(argv) {
   try {
     const o = parseArgs(argv);
@@ -614,7 +850,7 @@ export function run(argv) {
     return { code: 0, stdout: o.json ? JSON.stringify(a, null, 2) : formatReport(a), stderr: "" };
   } catch (e) {
     if (e instanceof UsageError) return e.message === "help" ? { code: 0, stdout: USAGE, stderr: "" } : { code: 2, stdout: "", stderr: `${scrub(e.message)}\n${USAGE}` };
-    return { code: 1, stdout: "", stderr: `error: ${scrub(e?.message ?? String(e))}` };
+    return { code: 1, stdout: "", stderr: `error: ${scrub(/** @type {{ message?: unknown } | null | undefined} */ (e)?.message ?? String(e))}` };
   }
 }
 

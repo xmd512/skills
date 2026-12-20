@@ -4,3 +4,4 @@ node_modules/
 .mcp.json
 **/evals/results/
 .worktrees/
+.typecheck/
