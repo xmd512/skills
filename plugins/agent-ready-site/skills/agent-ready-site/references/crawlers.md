@@ -10,7 +10,7 @@ Tokens to use in robots.txt. Verified against vendor docs on 2026-12-19; re-chec
 | `ClaudeBot` | Anthropic | Training data | https://support.claude.com/en/articles/8896518 |
 | `Claude-SearchBot` | Anthropic | Indexing for Claude search results | same |
 | `PerplexityBot` | Perplexity | Perplexity search results (not training) | https://docs.perplexity.ai/guides/bots |
-| `Google-Extended` | Google | Control token only (never fetches): Gemini training / grounding use of Googlebot's crawl | https://developers.google.com/search/docs/crawling-indexing/google-common-crawlers |
+| `Google-Extended` | Google | Control token only (never fetches): controls use of Googlebot's crawl for Google's AI models (details on Google's linked Google-Extended page; not verified here) | https://developers.google.com/search/docs/crawling-indexing/google-common-crawlers |
 
 ## Others (blocking warns)
 | Token | Vendor | Notes | Source |

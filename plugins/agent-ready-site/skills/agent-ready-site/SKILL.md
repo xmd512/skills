@@ -15,7 +15,7 @@ Make a site legible to AI agents: crawlers may fetch it, every page has a clean 
 ## Audit mode (read-only)
 
 **Pick the input you have:**
-- **Live URL and a shell:** run `node scripts/audit.mjs <url>` (add `--json` for machine output). It runs every deterministic check below in parallel and exits 0 when all critical checks pass, 1 otherwise, 2 on bad usage. Then add judgment the script can't make (copy quality, which pages matter).
+- **Live URL and a shell:** run `node <this skill's directory>/scripts/audit.mjs <url>` by absolute path (add `--json` for machine output). It runs every deterministic check below in parallel and exits 0 when all critical checks pass, 1 otherwise, 2 on bad usage. Then add judgment the script can't make (copy quality, which pages matter).
 - **Pasted content, or no shell:** evaluate what you were given directly against [references/checks.md](references/checks.md). Do not fetch anything the user said not to. Mark every check you could not see as **not checked**; never guess a pass or a fail.
 
 **The checks** (rules, scoring and fixes: [references/checks.md](references/checks.md)):

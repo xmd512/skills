@@ -6,6 +6,7 @@
 //
 // Exit codes: 0 all critical checks pass · 1 a critical check fails or the site
 // can't be reached · 2 usage error.
+import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const VERSION = "0.1.0";
@@ -395,4 +396,12 @@ async function main() {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();
+// Compare real paths so the CLI also runs when invoked through a symlink (e.g. a plugin cache).
+const invokedDirectly = () => {
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+};
+if (process.argv[1] && invokedDirectly()) main();
