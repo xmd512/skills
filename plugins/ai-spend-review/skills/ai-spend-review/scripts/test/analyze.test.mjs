@@ -403,3 +403,27 @@ test("a very large number of distinct keys still renders", () => {
 test("errors name the line in the file, counting blank and multi-line rows", () => {
   assert.throws(() => analyze([inline('model,cost\n"a\nb",1\n\nm,"1,5"\n')]), /row 5/);
 });
+
+test("a row with more cells than headers stops the run instead of dropping them", () => {
+  assert.throws(() => inline("model,cost\nm,1,234.50\n"), /row 2: more cells than headers/);
+  assert.equal(analyze([inline("model,cost\nm,1,\n")]).total.cost, 1);
+});
+
+test("a column absent from some files is not totalled", () => {
+  const a = analyze([inline("model,requests,cost\nm,100,1\n"), inline("model,cost\nm,1\n")]);
+  assert.equal(a.total.requests, undefined);
+  assert.deepEqual(a.incomplete, ["requests"]);
+});
+
+test("a currency symbol that contradicts the stated currency stops the run", () => {
+  assert.throws(() => analyze([inline("model,cost,currency\nm,$12,EUR\n")]), /mixed currencies/);
+  assert.throws(() => analyze([inline("model,cost_usd\nm,€12\n")]), /mixed currencies/);
+  assert.equal(analyze([inline("model,cost,currency\nm,$12,CAD\n")]).currency, "CAD");
+  assert.equal(analyze([inline("model,cost,currency\nm,€12,EUR\n")]).total.cost, 12);
+});
+
+test("no part of a user's name is shown, and people stay distinct", () => {
+  const a = analyze([inline("user,cost\nmichaeljordan,2\njane@acme.com,1\n")]);
+  assert.deepEqual(a.breakdowns.team.map((r) => r.key), ["user #1", "user #2"]);
+  assert.doesNotMatch(JSON.stringify(a) + formatReport(a), /mich|rdan|jane|acme/);
+});

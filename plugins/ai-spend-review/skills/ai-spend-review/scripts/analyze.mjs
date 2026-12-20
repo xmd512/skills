@@ -83,8 +83,8 @@ const int = (n) => n.toLocaleString("en-US");
 const SECRET = /[\w.%+-]+@[\w.-]+\.[A-Za-z]{2,}|(?<![A-Za-z0-9])(?:(?:sk|rk|pk)[-_]|gsk_|xai-|gh[pousr]_|xox[abprs]-)[\w-]{8,}|AIza[\w-]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|eyJ[\w-]+\.[\w-]+\.[\w-]+|(?=[A-Za-z]*\d)(?=\d*[A-Za-z])[A-Za-z0-9]{24,}/g;
 /** Columns that hold the key itself, so every value is masked whatever its shape. */
 const RAW_KEY_COLUMN = /^(api_?)?(key|secret|token)(_(value|hash))?$/;
-/** Columns that identify a person, masked whole so reports don't name individuals. */
-const PERSON_COLUMN = /^user(_id)?$/;
+/** Columns that identify a person: values are numbered, so no part of a name is shown. */
+const PERSON_COLUMN = /^(user(_(id|name|email))?|e_?mail(_address)?)$/;
 
 const hide = (s) => (s.includes("@") ? `${s[0]}…${s.slice(s.indexOf("@"))}` : s.length > 12 ? `${s.slice(0, 4)}…${s.slice(-4)}` : `…${s.slice(-2)}`);
 export const scrub = (text) => String(text).replace(SECRET, hide);
@@ -93,9 +93,14 @@ export const scrub = (text) => String(text).replace(SECRET, hide);
 function labeller() {
   const byRaw = new Map();
   const taken = new Set();
-  return (raw, wholeValue) => {
-    const id = `${wholeValue}:${raw}`;
+  let people = 0;
+  return (raw, wholeValue, person) => {
+    const id = `${wholeValue}:${person}:${raw}`;
     if (byRaw.has(id)) return byRaw.get(id);
+    if (person) {
+      byRaw.set(id, `user #${++people}`);
+      return byRaw.get(id);
+    }
     const masked = wholeValue ? hide(raw) : scrub(raw);
     let label = masked;
     if (masked !== raw) for (let n = 2; taken.has(label); n++) label = `${masked} #${n}`;
@@ -180,6 +185,9 @@ export function loadFile(path, overrides = {}) {
   }
   if (rows.length === 0) throw new DataError(`${basename(path)}: file is empty`);
   const [headers, ...body] = rows;
+  // Cells past the last header would be dropped, and an unquoted 1,234.50 would read as 1.
+  const long = body.findIndex((cells) => cells.slice(headers.length).some((c) => c.trim() !== ""));
+  if (long !== -1) throw new DataError(`${basename(path)} row ${lines[long + 1]}: more cells than headers; quote values that contain commas`);
   // Reversed so that with a repeated header the first column wins, matching mapColumns.
   const records = body.map((cells) => Object.fromEntries(headers.map((h, i) => [h, cells[i] ?? ""]).reverse()));
   return { file: basename(path), ...mapColumns(headers, overrides), records, lines: lines.slice(1) };
@@ -191,6 +199,9 @@ const cellCurrency = (raw) => {
   const found = String(raw ?? "").match(/[$€£¥]|USD|EUR|GBP/i)?.[0].toUpperCase();
   return found ? ({ $: "USD", "€": "EUR", "£": "GBP", "¥": "JPY" }[found] ?? found) : null;
 };
+/** `$` and `¥` are shared by several currencies, so they agree with any of these. */
+const SHARES_SYMBOL = { USD: /^(USD|AUD|CAD|NZD|SGD|HKD|MXN)$/, JPY: /^(JPY|CNY)$/ };
+const agrees = (symbol, stated) => symbol === stated || Boolean(SHARES_SYMBOL[symbol]?.test(stated));
 const THOUSANDS = /^[-+]?[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/;
 
 /** True for numbers written with a decimal comma or dot grouping, such as 0,25 or 1.234,56. */
@@ -314,7 +325,8 @@ export function analyze(files, opts = {}) {
     if (inCents) converted.push(f.file);
     const order = m.date ? dateOrder(f.records.map((r) => r[m.date]), opts.dateOrder, `${f.file} (column "${scrub(m.date)}")`) : undefined;
     const teamHeader = m.team ? normalise(m.team) : "";
-    const maskTeam = RAW_KEY_COLUMN.test(teamHeader) || PERSON_COLUMN.test(teamHeader);
+    const maskTeam = RAW_KEY_COLUMN.test(teamHeader);
+    const personTeam = PERSON_COLUMN.test(teamHeader);
     for (const [i, rec] of f.records.entries()) {
       for (const field of NUMERIC_FIELDS) {
         if (m[field] && isEuropeanNumber(rec[m[field]])) {
@@ -328,10 +340,10 @@ export function analyze(files, opts = {}) {
       if (symbol) symbols.add(symbol);
       // Blank or unreadable cells stay null: unknown is not zero.
       const num = (field) => (m[field] ? parseNumber(rec[m[field]]) : undefined);
-      const text = (field, wholeValue = false) => {
+      const text = (field, wholeValue = false, person = false) => {
         if (!m[field]) return null;
         const value = String(rec[m[field]]).trim();
-        return value ? label(value, wholeValue) : "(blank)";
+        return value ? label(value, wholeValue, person) : "(blank)";
       };
       let date = null;
       if (m.date) { date = parseDate(rec[m.date], order); if (!date) invalidDates++; }
@@ -339,7 +351,7 @@ export function analyze(files, opts = {}) {
       const stated = usdHeader ? "USD" : scrub(String(rec[m.currency] ?? "").trim()).toUpperCase();
       if (stated) currencies.add(stated);
       else unstated++;
-      rows.push({ cost, model: text("model"), team: text("team", maskTeam), use_case: text("use_case"), date,
+      rows.push({ cost, model: text("model"), team: text("team", maskTeam, personTeam), use_case: text("use_case"), date,
         input: num("input_tokens"), output: num("output_tokens"), cacheRead: num("cache_read"), cacheWrite: num("cache_creation"),
         requests: num("requests"), errors: num("errors") });
     }
@@ -347,13 +359,16 @@ export function analyze(files, opts = {}) {
   if (symbols.size > 1) throw new DataError(`mixed currencies in the cost cells (${[...symbols].join(", ")}); split the files by currency and run once per currency`);
   if (currencies.size > 1) throw new DataError(`mixed currencies (${[...currencies].join(", ")}); split the files by currency and run once per currency`);
 
+  const clash = [...symbols].find((s) => [...currencies].some((c) => !agrees(s, c)));
+  if (clash) throw new DataError(`mixed currencies: cost cells are written in ${clash} but the currency is stated as ${[...currencies].join(", ")}; split the files by currency or fix the export`);
+
   const totalRaw = rows.reduce((s, r) => s + r.cost, 0);
   const total = { cost: round2(totalRaw) };
   const incomplete = [];
   for (const [k, field] of [["input", "input_tokens"], ["output", "output_tokens"], ["cacheRead", "cache_read"], ["cacheWrite", "cache_creation"], ["requests", "requests"], ["errors", "errors"]]) {
     if (!hasAny(field)) continue;
-    // A sum over blank cells would understate, so it isn't stated at all.
-    if (rows.some((r) => r[k] === null)) incomplete.push(field);
+    // A sum over blank cells, or over files without the column, would understate, so it isn't stated at all.
+    if (rows.some((r) => r[k] === null || r[k] === undefined)) incomplete.push(field);
     else total[k] = rows.reduce((s, r) => s + (r[k] ?? 0), 0);
   }
 
@@ -480,7 +495,7 @@ export function formatReport(a) {
     .filter(([k]) => a.total[k] !== undefined).map(([k, l]) => `${l} ${int(a.total[k])}`);
   if (usage.length) out.push(`Tokens and requests: ${usage.join(" · ")}`);
 
-  if (a.incomplete.length) out.push(`Not totalled (some cells are blank): ${a.incomplete.join(", ")}`);
+  if (a.incomplete.length) out.push(`Not totalled (blank cells, or a column absent from some files): ${a.incomplete.join(", ")}`);
 
   for (const [dim, rows] of Object.entries(a.breakdowns)) {
     let list = rows;

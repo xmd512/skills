@@ -57,4 +57,4 @@ Fill [references/policy-template.md](references/policy-template.md): owners, bud
 ## Guard rails
 - Read-only. Don't change provider settings, keys or budgets; recommend and let the user act.
 - Don't name individual people from user or email columns in the summary unless asked; aggregate to team or key.
-- Never print API keys or secrets that appear in the data. The script masks emails, key-like values, raw `api_key` columns and `user` / `user_id` columns (distinct values stay distinct rows); quote its labels, not the raw cells.
+- Never print API keys or secrets that appear in the data. The script masks emails, key-like values, raw `api_key` columns, and numbers the people in `user` / `user_id` columns as `user #1` and so on (distinct values stay distinct rows); quote its labels, not the raw cells.

@@ -77,6 +77,6 @@ Columns not found
 - `evals/`: `claude plugin eval` cases (team and model totals, a missing team column, a governance policy)
 
 ## Guard rails
-Read-only: never changes provider settings, keys or budgets, and never sends data anywhere. Never invents numbers, teams or savings. Doesn't name individuals or print secrets from the data (emails, key-like values, raw `api_key` columns and `user` / `user_id` columns are masked).
+Read-only: never changes provider settings, keys or budgets, and never sends data anywhere. Never invents numbers, teams or savings. Doesn't name individuals or print secrets from the data (emails, key-like values, raw `api_key` columns are masked; `user` / `user_id` values are shown as `user #1`, `user #2`).
 
 MIT · Built by [xavier.engineering](https://xavier.engineering)
