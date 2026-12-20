@@ -37,7 +37,7 @@ Agent-readiness audit: https://xavier.engineering/
 
 [PASS] robots.txt allows AI crawlers (critical)
        https://xavier.engineering/robots.txt
-       all 16 AI crawlers allowed at / (16 named explicitly); Sitemap: https://xavier.engineering/sitemap.xml
+       all 23 AI crawlers allowed at / (18 named explicitly); Sitemap: https://xavier.engineering/sitemap.xml
 [PASS] /llms.txt (critical)
        https://xavier.engineering/llms.txt
        H1 "xavier.engineering", 16 links, 4132 bytes

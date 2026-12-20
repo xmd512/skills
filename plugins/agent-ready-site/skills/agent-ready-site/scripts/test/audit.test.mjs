@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import {
+  get,
   CRITICAL_CRAWLERS,
+  OTHER_CRAWLERS,
   audit,
   checkJsonLd,
   checkLlmsFull,
@@ -169,7 +173,7 @@ test("parses JSON and SSE JSON-RPC bodies", () => {
 test("MCP is optional: 404 is skipped; a working server passes with tool names", () => {
   assert.equal(checkMcp(res("", { status: 404 }), null).status, "skip");
   const init = res('{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"e","version":"1"},"protocolVersion":"2025-06-18"}}', { type: "application/json" });
-  const tools = res('data: {"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"list_services"},{"name":"get_service"}]}}\n\n', { type: "text/event-stream" });
+  const tools = res('data: {"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"list_services","annotations":{"readOnlyHint":true}},{"name":"get_service","annotations":{"readOnlyHint":true}}]}}\n\n', { type: "text/event-stream" });
   const c = checkMcp(init, tools);
   assert.equal(c.status, "pass");
   assert.match(c.evidence, /list_services/);
@@ -260,4 +264,212 @@ test("audit probes the redirected origin and decodes sitemap index URLs", async 
   await audit("https://e.com/");
   assert.ok(seen.includes("POST https://www.e.com/mcp"), seen.join("\n"));
   assert.ok(seen.includes("GET https://www.e.com/p.xml?a=1&b=2"), seen.join("\n"));
+});
+
+test("commented-out markup is ignored", () => {
+  const words = Array.from({ length: 80 }, (_, i) => `word${i}`).join(" ");
+  assert.equal(checkNoindex(res('<!-- <meta name="robots" content="noindex"> -->', { type: "text/html" })).status, "pass");
+  assert.equal(checkJsonLd(`<!-- ${ld({ "@type": "WebSite", name: "E", url: "https://e.com" })} -->`).status, "fail");
+  assert.equal(checkVisibleText(`<body><!-- <h1>x</h1> <p>${words}</p> --></body>`).status, "fail");
+  assert.equal(markdownTwinUrl("https://e.com/", '<!-- <link rel="alternate" type="text/markdown" href="/old.md"> -->'), "https://e.com/index.md");
+  // "<!--" inside a script string is not a comment
+  assert.equal(checkNoindex(res('<script>a="<!--"</script><meta name="robots" content="noindex"><!-- x -->', { type: "text/html" })).status, "fail");
+});
+
+test("robots.txt is judged by its body, not by a wrong text/html content-type", () => {
+  assert.equal(checkRobots(res("User-agent: GPTBot\nDisallow: /\n", { type: "text/html" })).status, "fail");
+  assert.equal(checkRobots(res("<!-- built -->\n<!doctype html><p>x</p>", { type: "text/html" })).status, "warn");
+});
+
+test("JSON-LD prefers an Organization over an earlier Person, and sees inline entities", () => {
+  const site = { "@type": "WebSite", name: "E", url: "https://e.com" };
+  const org = { "@type": "Organization", name: "E", url: "https://e.com" };
+  assert.equal(checkJsonLd(ld({ "@graph": [{ "@type": "Person", name: "A" }, org, site] })).status, "pass");
+  assert.equal(checkJsonLd(ld({ ...site, publisher: org })).status, "pass");
+  // an inline stub must not outrank the complete top-level entity
+  assert.equal(checkJsonLd(ld({ "@graph": [{ "@type": "WebPage", publisher: { "@type": "Organization", name: "E" } }, org, site] })).status, "pass");
+  assert.equal(checkJsonLd(ld({ "@type": "Person", name: "A", url: "https://e.com", mainEntityOfPage: site })).status, "pass");
+});
+
+const mockSite = (t, routes, seen = []) =>
+  t.mock.method(globalThis, "fetch", async (input) => {
+    const url = new URL(input);
+    seen.push(url.href);
+    const r = new Response(routes[url.pathname] ?? "", { status: 200 });
+    Object.defineProperty(r, "url", { value: url.href });
+    return r;
+  });
+const URLSET = "<urlset><url><loc>https://e.com/</loc><lastmod>2026-01-01</lastmod></url></urlset>";
+
+test("audit follows a sitemap index whose URLs are wrapped in CDATA", async (t) => {
+  mockSite(t, { "/sitemap.xml": "<sitemapindex><sitemap><loc><![CDATA[https://e.com/p.xml?a=1&b=2]]></loc></sitemap></sitemapindex>", "/p.xml": URLSET });
+  assert.equal((await audit("https://e.com/")).find((c) => c.id === "sitemap").status, "pass");
+});
+
+test("audit reads a gzipped child sitemap", async (t) => {
+  mockSite(t, { "/sitemap.xml": "<sitemapindex><sitemap><loc>https://e.com/p.xml.gz</loc></sitemap></sitemapindex>", "/p.xml.gz": gzipSync(URLSET) });
+  assert.equal((await audit("https://e.com/")).find((c) => c.id === "sitemap").status, "pass");
+});
+
+test("MCP says when tools/list has more pages", () => {
+  const init = res('{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"e"}}}', { type: "application/json" });
+  const tools = res('{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"a"}],"nextCursor":"x"}}', { type: "application/json" });
+  assert.match(checkMcp(init, tools).evidence, /at least 1 tools \(more pages\)/);
+});
+
+test("the Next.js reference proxy matcher skips only the agent routes, not pages that share a prefix", () => {
+  const doc = readFileSync(new URL("../../references/nextjs.md", import.meta.url), "utf8");
+  const matcher = new RegExp(`^${JSON.parse(doc.match(/matcher: \[(".*")\]/)[1])}$`);
+  for (const p of ["/llms-txt-guide.md", "/mcp-server", "/pricing"]) assert.ok(matcher.test(p), p);
+  for (const p of ["/mcp", "/llms.txt", "/llms-full.txt", "/robots.txt", "/md/index"]) assert.ok(!matcher.test(p), p);
+});
+
+const sitemapSite = (t, { robots, head = "", routes = {} }) => {
+  const seen = [];
+  mockSite(t, { "/": `<html><head>${head}</head></html>`, "/robots.txt": robots, ...routes }, seen);
+  return seen;
+};
+const LOCAL = "http://localhost:3000/";
+const CANONICAL = '<link rel="canonical" href="https://prod.com/">';
+
+test("auditing a local server stays there when its metadata names the production host", async (t) => {
+  const head = `${CANONICAL}<link rel="alternate" type="text/markdown" href="https://prod.com/index.md">`;
+  const seen = sitemapSite(t, {
+    head,
+    robots: "Sitemap: https://prod.com/sitemap.xml\n",
+    routes: { "/sitemap.xml": "<sitemapindex><sitemap><loc>https://prod.com/p.xml</loc></sitemap></sitemapindex>", "/p.xml": URLSET },
+  });
+  await audit(LOCAL);
+  assert.deepEqual(seen.filter((u) => u.includes("prod.com")), []);
+  for (const p of ["index.md", "sitemap.xml", "p.xml"]) assert.ok(seen.includes(LOCAL + p), p);
+});
+
+test("a local server without a canonical link is still not swapped for production", async (t) => {
+  const seen = sitemapSite(t, { robots: "Sitemap: https://prod.com/sitemap.xml\n" });
+  await audit(LOCAL);
+  assert.ok(seen.includes(`${LOCAL}sitemap.xml`), seen.join("\n"));
+});
+
+test("a sitemap on a host that isn't the site's own is fetched where it says", async (t) => {
+  const seen = sitemapSite(t, { head: CANONICAL, robots: "Sitemap: https://cdn.prod.com/s.xml\n" });
+  await audit("https://prod.com/");
+  assert.ok(seen.includes("https://cdn.prod.com/s.xml"), seen.join("\n"));
+});
+
+test("relative Sitemap lines and child <loc> values resolve", async (t) => {
+  const seen = sitemapSite(t, {
+    robots: "Sitemap: /maps/index.xml\n",
+    routes: { "/maps/index.xml": "<sitemapindex><sitemap><loc>p.xml</loc></sitemap></sitemapindex>", "/maps/p.xml": URLSET },
+  });
+  assert.equal((await audit("https://e.com/")).find((c) => c.id === "sitemap").status, "pass");
+  assert.ok(seen.includes("https://e.com/maps/p.xml"));
+});
+
+const INIT = res('{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"e"}}}', { type: "application/json" });
+const toolList = (tools) => res(JSON.stringify({ jsonrpc: "2.0", id: 2, result: { tools } }), { type: "application/json" });
+
+test("MCP warns and names tools that are not declared read-only", () => {
+  const safe = { name: "get", annotations: { readOnlyHint: true } };
+  const c = checkMcp(INIT, toolList([safe, { name: "delete_all", annotations: { destructiveHint: true } }, { name: "send" }]));
+  assert.equal(c.status, "warn");
+  assert.match(c.evidence, /not declared read-only: delete_all, send/);
+  assert.equal(checkMcp(INIT, toolList([safe])).status, "pass");
+});
+
+test("a JSON-RPC error fails the MCP check at any HTTP status", () => {
+  const error = '{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"boom"}}';
+  assert.equal(checkMcp(res(error, { status: 500 }), null).status, "fail");
+});
+
+test("a noindex header aimed at another bot is ignored", () => {
+  const hdr = (v) => res("<p>x</p>", { type: "text/html", headers: { "x-robots-tag": v } });
+  assert.equal(checkNoindex(hdr("bingbot: noindex")).status, "pass");
+  assert.equal(checkNoindex(hdr("googlebot: none")).status, "fail");
+});
+
+test("self-closing and custom svg elements don't swallow the page text", () => {
+  const words = Array.from({ length: 80 }, (_, i) => `word${i}`).join(" ");
+  for (const icon of ["<svg/>", '<svg class="i" />', "<svg-icon></svg-icon>"])
+    assert.equal(checkVisibleText(`<body>${icon}<p>${words}</p><svg></svg></body>`).status, "pass", icon);
+});
+
+test("markup inside script strings is not read as markup", () => {
+  const script = (s) => `<script>const s = '${s}';</script>`;
+  assert.equal(checkNoindex(res(script('<meta name="robots" content="noindex">'), { type: "text/html" })).status, "pass");
+  assert.match(checkVisibleText(script("<h1>x</h1>")).evidence, /0 <h1>/);
+  assert.equal(markdownTwinUrl("https://e.com/", script('<link rel="alternate" type="text/markdown" href="/x.md">')), "https://e.com/index.md");
+});
+
+test("the text report neutralises control characters and caps site-controlled text", () => {
+  const out = report("https://e.com", [{ id: "mcp", label: "MCP", critical: false, status: "pass", url: "https://e.com/\u001b[2J", evidence: `x\n[PASS] forged\u001b]0;t\u0007${"a".repeat(5000)}` }]);
+  assert.ok(!/[\u001b\u0007]/.test(out));
+  assert.ok(!/^\[PASS\] forged/m.test(out));
+  assert.ok(out.length < 1500);
+});
+
+test("every crawler listed in crawlers.md is checked", () => {
+  const doc = readFileSync(new URL("../../references/crawlers.md", import.meta.url), "utf8");
+  const listed = ["OAI-AdsBot", "Meta-ExternalFetcher", "cohere-ai", "YouBot", "Amzn-SearchBot", "Amzn-User", "MistralAI-Index"];
+  for (const bot of listed) {
+    assert.ok(doc.includes(`\`${bot}\``), bot);
+    assert.ok([...CRITICAL_CRAWLERS, ...OTHER_CRAWLERS].includes(bot), bot);
+  }
+});
+
+test("the robots fix keeps the * group's Disallow lines, so naming bots doesn't open private paths", () => {
+  const c = checkRobots(res("User-agent: GPTBot\nDisallow: /\n"));
+  assert.match(c.fix, /repeat every Disallow from the \* group/);
+
+  const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
+  const [aiGroup, starGroup] = read("references/nextjs.md").match(/rules: \[(\{[^}]*\}), (\{[^}]*\})\]/).slice(1);
+  for (const group of [aiGroup, starGroup]) assert.match(group, /disallow: PRIVATE/);
+
+  const example = read("references/checks.md").match(/```\n(\s*User-agent: GPTBot[\s\S]*?)```/)[1];
+  const groups = parseRobots(example.replace(/^ +/gm, "")).groups;
+  assert.equal(groups.length, 2);
+  assert.deepEqual(groups[0].rules, groups[1].rules);
+  assert.ok(groups[0].rules.some((r) => !r.allow));
+});
+
+test("a malformed tools/list warns instead of crashing the audit", () => {
+  for (const tools of [{}, [null], [{ name: 1 }], ["a"], "x"]) {
+    const c = checkMcp(INIT, toolList(tools));
+    assert.equal(c.status, "warn", JSON.stringify(tools));
+    assert.match(c.evidence, /malformed/, JSON.stringify(tools));
+  }
+});
+
+test("a malformed markdown alternate href falls back to the .md path", () => {
+  assert.equal(markdownTwinUrl("https://e.com/a", '<link rel="alternate" type="text/markdown" href="http://[">'), "https://e.com/a.md");
+});
+
+test("an X-Robots-Tag bot prefix covers the directives after it", () => {
+  const status = (v) => checkNoindex(res("<p>x</p>", { type: "text/html", headers: { "x-robots-tag": v } })).status;
+  // fetch joins repeated headers with commas, so this may also be a separate, global noindex: warn, don't pass.
+  assert.equal(status("bingbot: noarchive, noindex"), "warn");
+  assert.equal(status("bingbot: max-image-preview:large, none"), "warn");
+  assert.equal(status("bingbot: noindex, nofollow"), "pass");
+  assert.equal(status("bingbot: noarchive, nofollow"), "pass");
+  assert.equal(status("bingbot: noarchive, googlebot: noindex"), "fail");
+  assert.equal(status("googlebot: noarchive, noindex"), "fail");
+  assert.equal(status("max-image-preview:large, noindex"), "fail");
+  assert.equal(status("unavailable_after: Friday, 25-Jun-10 15:00:00 PST, noindex"), "fail");
+  assert.equal(status("noindex, bingbot: noarchive"), "fail");
+});
+
+test("a network blip or 429 on a GET is retried; a POST or a 500 isn't", async (t) => {
+  const run = async (replies, options) => {
+    let calls = 0;
+    t.mock.method(globalThis, "fetch", async () => {
+      const reply = replies[Math.min(calls++, replies.length - 1)];
+      if (reply === "blip") throw new TypeError("fetch failed");
+      return new Response("ok", { status: reply });
+    });
+    const res = await get("https://example.com/robots.txt", options, { baseMs: 1 });
+    return [res.status, calls];
+  };
+  assert.deepEqual(await run(["blip", 429, 200]), [200, 3]);
+  assert.deepEqual(await run(["blip"]), [0, 3]);
+  assert.deepEqual(await run([500]), [500, 1]);
+  assert.deepEqual(await run(["blip"], { method: "POST" }), [0, 1]);
 });
