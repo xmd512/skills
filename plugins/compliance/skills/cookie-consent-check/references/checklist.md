@@ -2,6 +2,8 @@
 
 A list of things to observe, not a statement of what any law requires. Background (stable basics): in the EU and UK, storing or reading information on a visitor's device that is not strictly necessary for the service they asked for generally needs prior consent, and that covers `localStorage` and similar technologies as well as cookies. Other places use opt-out models instead. Which model applies to which visitor depends on jurisdiction; confirm.
 
+The typical severities in sections 1 to 7 assume visitors for whom prior consent applies. Where only an opt-out model applies, report the same facts, lower the severity, and say which assumption you made.
+
 ## How to find the evidence
 
 | Looking for | Where to look |

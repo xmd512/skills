@@ -24,6 +24,8 @@ Background (stable basics): processing personal data needs a lawful basis, and t
 
 ## 2. Consent before non-essential cookies and trackers
 
+Background: this expectation comes from the EU and UK e-privacy (cookie) rules, which sit beside GDPR and use its standard of consent. It is listed here because the two are usually reviewed together.
+
 | Check | Finding when | Typical severity |
 | --- | --- | --- |
 | Non-essential cookies, storage and trackers wait for a choice | Analytics, ads, session replay or social pixels load before consent for visitors the rule applies to | blocker; which visitors and which tools: depends on jurisdiction; confirm |
