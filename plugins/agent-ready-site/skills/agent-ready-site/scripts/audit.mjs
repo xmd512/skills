@@ -1,0 +1,398 @@
+#!/usr/bin/env node
+// Agent-readiness audit for a public website. Read-only: GET requests, plus one
+// JSON-RPC initialize + tools/list to an optional MCP endpoint. Node 22, no deps.
+//
+//   node audit.mjs <url> [--json] [--mcp-path /mcp]
+//
+// Exit codes: 0 all critical checks pass · 1 a critical check fails or the site
+// can't be reached · 2 usage error.
+import { fileURLToPath } from "node:url";
+
+const VERSION = "0.1.0";
+const UA = `agent-ready-site-audit/${VERSION} (+https://github.com/xmd512/skills)`;
+const TIMEOUT_MS = 15_000;
+
+// Blocking any of these fails the audit. See references/crawlers.md for sources.
+export const CRITICAL_CRAWLERS = ["GPTBot", "OAI-SearchBot", "ClaudeBot", "Claude-SearchBot", "PerplexityBot", "Google-Extended"];
+// Blocking these only warns (user-triggered fetchers, control tokens, smaller crawlers).
+export const OTHER_CRAWLERS = [
+  "ChatGPT-User",
+  "Claude-User",
+  "Perplexity-User",
+  "Applebot",
+  "Applebot-Extended",
+  "Meta-ExternalAgent",
+  "Amazonbot",
+  "MistralAI-User",
+  "DuckAssistBot",
+  "CCBot",
+];
+
+// ---------------------------------------------------------------------------
+// helpers
+
+const header = (r, name) => r?.headers?.[name.toLowerCase()] ?? "";
+const isHtml = (r) => /text\/html/i.test(header(r, "content-type")) || /^\s*<(!doctype html|html)/i.test(r?.body ?? "");
+const ok = (r) => r?.status === 200;
+const check = (id, label, critical, status, url, evidence, fix) => ({ id, label, critical, status, url, evidence, ...(fix && status !== "pass" ? { fix } : {}) });
+
+// ---------------------------------------------------------------------------
+// robots.txt (RFC 9309)
+
+export function parseRobots(text) {
+  const groups = [];
+  const sitemaps = [];
+  let current = null;
+  let lastWasAgent = false;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/#.*$/, "").trim();
+    const m = line.match(/^([A-Za-z-]+)\s*:\s*(.*)$/);
+    if (!m) continue;
+    const key = m[1].toLowerCase();
+    const value = m[2].trim();
+    if (key === "user-agent") {
+      if (!lastWasAgent) groups.push((current = { agents: [], rules: [] }));
+      current.agents.push(value.toLowerCase());
+      lastWasAgent = true;
+    } else {
+      lastWasAgent = false;
+      if (key === "sitemap") sitemaps.push(value);
+      else if ((key === "allow" || key === "disallow") && current) current.rules.push({ allow: key === "allow", path: value });
+    }
+  }
+  return { groups, sitemaps };
+}
+
+const pattern = (path) => new RegExp(`^${path.replace(/[.+?^{}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\\?\$$/, "$")}`);
+
+/** "allowed" | "partial" | "blocked" for the site root, per RFC 9309 group and longest-match rules. */
+export function crawlerAccess(robots, bot) {
+  const named = robots.groups.filter((g) => g.agents.includes(bot.toLowerCase()));
+  const groups = named.length ? named : robots.groups.filter((g) => g.agents.includes("*"));
+  const rules = groups.flatMap((g) => g.rules).filter((r) => r.path !== "");
+  const allowedAt = (path) => {
+    const matching = rules.filter((r) => pattern(r.path).test(path));
+    matching.sort((a, b) => b.path.length - a.path.length || Number(b.allow) - Number(a.allow));
+    return !matching[0] || matching[0].allow;
+  };
+  if (!allowedAt("/")) return "blocked";
+  return rules.some((r) => !r.allow && !allowedAt(r.path.replace(/[*$]/g, ""))) ? "partial" : "allowed";
+}
+
+export function checkRobots(r) {
+  const label = "robots.txt allows AI crawlers";
+  if (!ok(r) || isHtml(r))
+    return check("robots", label, true, "warn", r?.url, `No robots.txt (HTTP ${r?.status ?? 0}${isHtml(r) ? ", HTML fallback" : ""}). Crawlers default to allowed.`, "Serve /robots.txt that names the AI crawlers with Allow: / and points to the sitemap.");
+  const robots = parseRobots(r.body);
+  const access = (bots) => bots.map((b) => [b, crawlerAccess(robots, b)]);
+  const critical = access(CRITICAL_CRAWLERS);
+  const other = access(OTHER_CRAWLERS);
+  const blocked = critical.filter(([, a]) => a === "blocked").map(([b]) => b);
+  const blockedOther = other.filter(([, a]) => a === "blocked").map(([b]) => b);
+  const partial = [...critical, ...other].filter(([, a]) => a === "partial").map(([b]) => b);
+  const fix = "Remove the Disallow: / rules for these user-agents (named groups override User-agent: *), or give them an explicit group with Allow: /.";
+  const parts = [];
+  if (blocked.length) parts.push(`critical crawlers blocked: ${blocked.join(", ")}`);
+  if (blockedOther.length) parts.push(`other AI crawlers blocked: ${blockedOther.join(", ")}`);
+  if (partial.length) parts.push(`some paths disallowed for: ${partial.join(", ")}`);
+  const named = [...CRITICAL_CRAWLERS, ...OTHER_CRAWLERS].filter((b) => robots.groups.some((g) => g.agents.includes(b.toLowerCase())));
+  if (!parts.length) parts.push(`all ${CRITICAL_CRAWLERS.length + OTHER_CRAWLERS.length} AI crawlers allowed at /${named.length ? ` (${named.length} named explicitly)` : ""}`);
+  if (robots.sitemaps.length) parts.push(`Sitemap: ${robots.sitemaps.join(", ")}`);
+  const status = blocked.length ? "fail" : blockedOther.length ? "warn" : "pass";
+  return check("robots", label, true, status, r.url, parts.join("; "), fix);
+}
+
+// ---------------------------------------------------------------------------
+// llms.txt / llms-full.txt (https://llmstxt.org)
+
+export function checkLlmsTxt(r) {
+  const label = "/llms.txt";
+  const fix = "Serve /llms.txt: an H1 with the site name, a > summary, then ## sections of [title](url): description links (ideally to markdown twins).";
+  if (!ok(r)) return check("llms", label, true, "fail", r?.url, `HTTP ${r?.status ?? 0}`, fix);
+  if (isHtml(r)) return check("llms", label, true, "fail", r.url, "Returned HTML (likely a catch-all page), not a text file", fix);
+  const first = r.body.split(/\r?\n/).find((l) => l.trim());
+  const h1 = /^#\s+\S/.test(first ?? "");
+  const links = [...r.body.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)].length;
+  const evidence = `${h1 ? `H1 "${first.replace(/^#\s+/, "").trim()}"` : "no H1 title on the first line"}, ${links} links, ${r.body.length} bytes`;
+  return check("llms", label, true, h1 && links > 0 ? "pass" : "warn", r.url, evidence, fix);
+}
+
+export function checkLlmsFull(r) {
+  const label = "/llms-full.txt";
+  const fix = "Serve /llms-full.txt: the llms.txt index followed by every page's markdown.";
+  if (!ok(r) || isHtml(r)) return check("llms-full", label, false, "fail", r?.url, isHtml(r) && ok(r) ? "Returned HTML, not text" : `HTTP ${r?.status ?? 0}`, fix);
+  return check("llms-full", label, false, "pass", r.url, `${r.body.length} bytes of text`, fix);
+}
+
+// ---------------------------------------------------------------------------
+// markdown twins
+
+export function markdownTwinUrl(pageUrl, html) {
+  for (const [tag] of html.matchAll(/<link\b[^>]*>/gi)) {
+    if (/type\s*=\s*["']?text\/markdown/i.test(tag) && /rel\s*=\s*["']?alternate/i.test(tag)) {
+      const href = tag.match(/href\s*=\s*["']([^"']+)["']/i)?.[1];
+      if (href) return new URL(href, pageUrl).href;
+    }
+  }
+  const u = new URL(pageUrl);
+  const path = u.pathname.replace(/\/+$/, "");
+  return new URL(path ? `${path}.md` : "/index.md", u).href;
+}
+
+const isMarkdown = (r) => ok(r) && /text\/markdown/i.test(header(r, "content-type")) && !isHtml(r);
+
+export function checkMarkdownTwin(dotMd, accept, twinUrl) {
+  const label = "Markdown twins (.md URL and Accept: text/markdown)";
+  const fix = "Serve each page as text/markdown at <page>.md and when requested with Accept: text/markdown (add Vary: Accept); link it with <link rel=\"alternate\" type=\"text/markdown\">.";
+  const a = isMarkdown(dotMd);
+  const b = isMarkdown(accept);
+  const describe = (r) => `HTTP ${r?.status ?? 0} ${header(r, "content-type") || "no content-type"}`;
+  const evidence = `${twinUrl}: ${a ? "markdown" : describe(dotMd)}; Accept: text/markdown on the page: ${b ? "markdown" : describe(accept)}`;
+  return check("markdown", label, false, a && b ? "pass" : a || b ? "warn" : "fail", twinUrl, evidence, fix);
+}
+
+// ---------------------------------------------------------------------------
+// JSON-LD
+
+export function extractJsonLd(html) {
+  const nodes = [];
+  const errors = [];
+  for (const [, attrs, body] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    if (!/type\s*=\s*["']?application\/ld\+json/i.test(attrs)) continue;
+    try {
+      const data = JSON.parse(body.trim());
+      for (const item of [data].flat()) nodes.push(...(Array.isArray(item?.["@graph"]) ? item["@graph"] : [item]));
+    } catch (e) {
+      errors.push(e.message);
+    }
+  }
+  return { nodes, errors };
+}
+
+const ORG_TYPES = new Set(["Organization", "Corporation", "LocalBusiness", "ProfessionalService", "OnlineBusiness", "NGO", "EducationalOrganization", "GovernmentOrganization", "Person"]);
+const REQUIRED = { Organization: ["name", "url"], WebSite: ["name", "url"] };
+
+export function checkJsonLd(html) {
+  const label = "JSON-LD entities";
+  const fix = "Add a <script type=\"application/ld+json\"> @graph with an Organization (name, url, logo, sameAs) and a WebSite (name, url), referenced by @id from each page's WebPage.";
+  const { nodes, errors } = extractJsonLd(html);
+  if (errors.length) return check("jsonld", label, true, "fail", undefined, `${errors.length} JSON-LD block(s) do not parse: ${errors[0]}`, fix);
+  if (!nodes.length) return check("jsonld", label, true, "fail", undefined, "No application/ld+json script in the HTML", fix);
+  const types = (n) => [n?.["@type"]].flat().filter(Boolean);
+  const all = [...new Set(nodes.flatMap(types))];
+  const problems = [];
+  const org = nodes.find((n) => types(n).some((t) => ORG_TYPES.has(t)));
+  const site = nodes.find((n) => types(n).includes("WebSite"));
+  if (!org) problems.push("no Organization (or Person) entity");
+  if (!site) problems.push("no WebSite entity");
+  for (const [kind, node] of [["Organization", org], ["WebSite", site]]) {
+    const missing = node ? REQUIRED[kind].filter((k) => !node[k]) : [];
+    if (missing.length) problems.push(`${kind} missing ${missing.join(", ")}`);
+  }
+  const evidence = `${nodes.length} node(s): ${all.join(", ")}${problems.length ? `; ${problems.join("; ")}` : ""}`;
+  return check("jsonld", label, true, problems.length ? "warn" : "pass", undefined, evidence, fix);
+}
+
+// ---------------------------------------------------------------------------
+// indexability and server-rendered text
+
+export function checkNoindex(r) {
+  const label = "No noindex on the page";
+  const metas = [...(r.body ?? "").matchAll(/<meta\b[^>]*>/gi)].map(([t]) => t).filter((t) => /name\s*=\s*["']?(robots|googlebot)/i.test(t) && /noindex/i.test(t));
+  const hdr = /noindex/i.test(header(r, "x-robots-tag"));
+  const found = [...metas, ...(hdr ? [`X-Robots-Tag: ${header(r, "x-robots-tag")}`] : [])];
+  return check("noindex", label, true, found.length ? "fail" : "pass", r.url, found.length ? `Found ${found.join(" and ")}` : "No noindex meta tag or X-Robots-Tag header", "Remove noindex from public pages (keep it only on private or duplicate URLs).");
+}
+
+export function checkVisibleText(html) {
+  const label = "Content readable without JavaScript";
+  const text = html
+    .replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&[a-z#0-9]+;/gi, " ");
+  const words = text.split(/\s+/).filter((w) => /\w/.test(w)).length;
+  const h1 = (html.match(/<h1[\s>]/gi) ?? []).length;
+  const status = words >= 50 ? "pass" : words >= 10 ? "warn" : "fail";
+  return check("visible-text", label, true, status, undefined, `${words} words of text and ${h1} <h1> in the raw HTML`, "Render the page's copy on the server (SSR/SSG); keep client components for interaction only.");
+}
+
+// ---------------------------------------------------------------------------
+// sitemap
+
+export function checkSitemap(r, url) {
+  const label = "sitemap.xml with lastmod";
+  const fix = "Serve /sitemap.xml listing every public page with <lastmod>, and reference it from robots.txt.";
+  if (!ok(r) || isHtml(r)) return check("sitemap", label, false, "fail", url, isHtml(r) && ok(r) ? "Returned HTML, not XML" : `HTTP ${r?.status ?? 0}`, fix);
+  const urls = r.body.match(/<url[\s>][\s\S]*?<\/url>/gi) ?? [];
+  if (!urls.length) return check("sitemap", label, false, "fail", url, "No <url> entries", fix);
+  const withLastmod = urls.filter((u) => /<lastmod>/i.test(u)).length;
+  const status = withLastmod === urls.length ? "pass" : "warn";
+  return check("sitemap", label, false, status, url, `${urls.length} URLs, ${withLastmod} with <lastmod>`, fix);
+}
+
+// ---------------------------------------------------------------------------
+// MCP (optional)
+
+export function parseRpc(body) {
+  const tryParse = (s) => {
+    try {
+      const v = JSON.parse(s);
+      return v && v.jsonrpc === "2.0" ? v : null;
+    } catch {
+      return null;
+    }
+  };
+  const direct = tryParse((body ?? "").trim());
+  if (direct) return direct;
+  const events = (body ?? "").split(/\r?\n/).filter((l) => l.startsWith("data:")).map((l) => tryParse(l.slice(5).trim())).filter(Boolean);
+  return events.at(-1) ?? null;
+}
+
+export function checkMcp(init, tools) {
+  const label = "MCP endpoint (optional, read-only)";
+  const url = init?.url;
+  const rpc = ok(init) ? parseRpc(init.body) : null;
+  if (!rpc) return check("mcp", label, false, "skip", url, `No MCP server found (HTTP ${init?.status ?? 0})`);
+  if (rpc.error || !rpc.result) return check("mcp", label, false, "fail", url, `initialize returned an error: ${rpc.error?.message ?? "no result"}`, "Fix the MCP server's initialize handler.");
+  const info = rpc.result.serverInfo ?? {};
+  const list = tools ? parseRpc(tools.body) : null;
+  const names = list?.result?.tools?.map((t) => t.name) ?? null;
+  if (!names) return check("mcp", label, false, "warn", url, `initialize OK (${info.name ?? "unnamed"}), but tools/list failed`, "Make tools/list work without auth for public, read-only tools.");
+  return check("mcp", label, false, "pass", url, `${info.name ?? "server"} ${info.version ?? ""}`.trim() + `; ${names.length} tools: ${names.join(", ")}`);
+}
+
+// ---------------------------------------------------------------------------
+// score and report
+
+const WEIGHT = { pass: 1, warn: 0.5, fail: 0 };
+
+export function score(results) {
+  let earned = 0;
+  let possible = 0;
+  for (const r of results) {
+    if (r.status === "skip") continue;
+    const w = r.critical ? 2 : 1;
+    possible += w;
+    earned += w * WEIGHT[r.status];
+  }
+  return { earned, possible, percent: possible ? Math.round((earned / possible) * 100) : 0, ok: !results.some((r) => r.critical && r.status === "fail") };
+}
+
+export function report(site, results) {
+  const s = score(results);
+  const lines = [`Agent-readiness audit: ${site}`, ""];
+  for (const r of results) {
+    lines.push(`[${r.status.toUpperCase().padEnd(4)}] ${r.label}${r.critical ? " (critical)" : ""}`);
+    if (r.url) lines.push(`       ${r.url}`);
+    lines.push(`       ${r.evidence}`);
+    if (r.fix) lines.push(`       fix: ${r.fix}`);
+  }
+  const failing = results.filter((r) => r.critical && r.status === "fail").length;
+  lines.push("", `Score: ${s.earned}/${s.possible} (${s.percent}%) · critical: ${failing ? `${failing} failing` : "all pass"}`);
+  return lines.join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// CLI
+
+export function parseArgs(argv) {
+  const usage = "Usage: node audit.mjs <url> [--json] [--mcp-path /mcp]";
+  let url = null;
+  let json = false;
+  let mcpPath = "/mcp";
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--json") json = true;
+    else if (a === "--mcp-path") mcpPath = argv[++i] ?? "/mcp";
+    else if (a === "-h" || a === "--help") throw new Error(usage);
+    else if (a.startsWith("-")) throw new Error(`Unknown option ${a}. ${usage}`);
+    else url = a;
+  }
+  if (!url) throw new Error(usage);
+  let parsed;
+  try {
+    parsed = new URL(/^[a-z][a-z0-9+.-]*:/i.test(url) ? url : `https://${url}`);
+  } catch {
+    throw new Error(`"${url}" is not a valid URL. ${usage}`);
+  }
+  if (!/^https?:$/.test(parsed.protocol)) throw new Error(`Only http(s) URLs can be audited, got ${parsed.protocol}`);
+  return { url: parsed.href, json, mcpPath };
+}
+
+async function get(url, { method = "GET", headers = {}, body } = {}) {
+  try {
+    const r = await fetch(url, { method, body, redirect: "follow", signal: AbortSignal.timeout(TIMEOUT_MS), headers: { "user-agent": UA, ...headers } });
+    return { status: r.status, url: r.url || url, headers: Object.fromEntries(r.headers), body: await r.text() };
+  } catch (e) {
+    const reason = e.name === "TimeoutError" ? `timed out after ${TIMEOUT_MS / 1000}s` : (e.cause?.code ?? e.cause?.message ?? e.message);
+    return { status: 0, url, headers: {}, body: "", error: reason };
+  }
+}
+
+async function probeMcp(endpoint) {
+  const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
+  const rpc = (id, method, params) => JSON.stringify({ jsonrpc: "2.0", ...(id ? { id } : {}), method, params });
+  const init = await get(endpoint, { method: "POST", headers, body: rpc(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "agent-ready-site-audit", version: VERSION } }) });
+  if (!parseRpc(init.body)?.result) return [init, null];
+  const session = init.headers["mcp-session-id"];
+  const h = session ? { ...headers, "mcp-session-id": session, "mcp-protocol-version": "2025-06-18" } : headers;
+  await get(endpoint, { method: "POST", headers: h, body: rpc(null, "notifications/initialized") });
+  return [init, await get(endpoint, { method: "POST", headers: h, body: rpc(2, "tools/list", {}) })];
+}
+
+export async function audit(pageUrl, { mcpPath = "/mcp" } = {}) {
+  const origin = new URL(pageUrl).origin;
+  const at = (p) => new URL(p, origin).href;
+  const [page, robots, llms, llmsFull, accept, [init, tools]] = await Promise.all([
+    get(pageUrl, { headers: { accept: "text/html" } }),
+    get(at("/robots.txt")),
+    get(at("/llms.txt")),
+    get(at("/llms-full.txt")),
+    get(pageUrl, { headers: { accept: "text/markdown" } }),
+    probeMcp(at(mcpPath)),
+  ]);
+  if (page.status === 0) throw new Error(`Could not reach ${pageUrl}: ${page.error}`);
+  if (page.status >= 400) throw new Error(`${pageUrl} returned HTTP ${page.status}`);
+
+  const twinUrl = markdownTwinUrl(page.url, page.body);
+  const sitemapUrl = (ok(robots) && !isHtml(robots) && parseRobots(robots.body).sitemaps[0]) || at("/sitemap.xml");
+  const [dotMd, sitemapRes] = await Promise.all([get(twinUrl), get(sitemapUrl)]);
+  let sitemap = sitemapRes;
+  let sitemapAt = sitemapUrl;
+  const child = /<sitemapindex/i.test(sitemap.body) && sitemap.body.match(/<loc>\s*([^<\s]+)\s*<\/loc>/i)?.[1];
+  if (child) [sitemap, sitemapAt] = [await get(child), child];
+
+  const withUrl = (c, url) => ({ ...c, url: c.url ?? url });
+  return [
+    checkRobots(robots),
+    checkLlmsTxt(llms),
+    checkLlmsFull(llmsFull),
+    checkMarkdownTwin(dotMd, accept, twinUrl),
+    withUrl(checkJsonLd(page.body), page.url),
+    checkNoindex(page),
+    withUrl(checkVisibleText(page.body), page.url),
+    checkSitemap(sitemap, sitemapAt),
+    checkMcp(init, tools),
+  ];
+}
+
+async function main() {
+  let args;
+  try {
+    args = parseArgs(process.argv.slice(2));
+  } catch (e) {
+    console.error(e.message);
+    process.exit(2);
+  }
+  try {
+    const results = await audit(args.url, args);
+    const s = score(results);
+    console.log(args.json ? JSON.stringify({ url: args.url, score: s, checks: results }, null, 2) : report(args.url, results));
+    process.exit(s.ok ? 0 : 1);
+  } catch (e) {
+    console.error(`Audit failed: ${e.message}`);
+    process.exit(1);
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();

@@ -1,0 +1,207 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  CRITICAL_CRAWLERS,
+  checkJsonLd,
+  checkLlmsFull,
+  checkLlmsTxt,
+  checkMarkdownTwin,
+  checkMcp,
+  checkNoindex,
+  checkRobots,
+  checkSitemap,
+  checkVisibleText,
+  crawlerAccess,
+  extractJsonLd,
+  markdownTwinUrl,
+  parseArgs,
+  parseRobots,
+  parseRpc,
+  report,
+  score,
+} from "../audit.mjs";
+
+const res = (body, { status = 200, type = "text/plain", headers = {} } = {}) => ({
+  status,
+  headers: { "content-type": type, ...headers },
+  body,
+});
+const SPA = res("<!doctype html><html><body><div id=root></div></body></html>", { type: "text/html" });
+
+// robots.txt -----------------------------------------------------------------
+
+test("parses groups: consecutive User-agent lines share rules; Sitemap lines are collected", () => {
+  const r = parseRobots("User-Agent: GPTBot\nuser-agent: ClaudeBot\nDisallow: /\n\nUser-agent: *\nAllow: /\nSitemap: https://e.com/s.xml # main\n");
+  assert.equal(r.groups.length, 2);
+  assert.deepEqual(r.groups[0].agents, ["gptbot", "claudebot"]);
+  assert.deepEqual(r.groups[0].rules, [{ allow: false, path: "/" }]);
+  assert.deepEqual(r.sitemaps, ["https://e.com/s.xml"]);
+});
+
+test("a named group overrides *, empty Disallow allows, longest match wins", () => {
+  const r = parseRobots("User-agent: *\nDisallow: /\n\nUser-agent: GPTBot\nDisallow:\n\nUser-agent: ClaudeBot\nDisallow: /\nAllow: /\n");
+  assert.equal(crawlerAccess(r, "GPTBot"), "allowed");
+  assert.equal(crawlerAccess(r, "PerplexityBot"), "blocked");
+  assert.equal(crawlerAccess(r, "ClaudeBot"), "allowed"); // equal length: Allow wins (RFC 9309)
+});
+
+test("a partial-path disallow is 'partial', not blocked", () => {
+  const r = parseRobots("User-agent: *\nDisallow: /admin\n");
+  assert.equal(crawlerAccess(r, "GPTBot"), "partial");
+});
+
+test("robots check fails when a critical AI crawler is blocked and names the fix", () => {
+  const c = checkRobots(res("User-agent: *\nAllow: /\n\nUser-agent: GPTBot\nDisallow: /\n\nUser-agent: ClaudeBot\nUser-agent: CCBot\nDisallow: /\n"));
+  assert.equal(c.status, "fail");
+  assert.equal(c.critical, true);
+  assert.match(c.evidence, /GPTBot/);
+  assert.match(c.evidence, /ClaudeBot/);
+  assert.match(c.fix, /Allow: \//);
+});
+
+test("robots check warns when only non-critical crawlers are blocked", () => {
+  const c = checkRobots(res("User-agent: CCBot\nDisallow: /\n\nUser-agent: *\nAllow: /\n"));
+  assert.equal(c.status, "warn");
+  assert.match(c.evidence, /CCBot/);
+});
+
+test("robots check passes when everything is allowed; missing robots.txt is a warn, not a fail", () => {
+  assert.equal(checkRobots(res("User-agent: *\nAllow: /\n")).status, "pass");
+  assert.equal(checkRobots(res("Not found", { status: 404 })).status, "warn");
+  assert.equal(checkRobots(SPA).status, "warn");
+});
+
+test("the critical crawler set includes the main training and search bots", () => {
+  for (const bot of ["GPTBot", "OAI-SearchBot", "ClaudeBot", "Claude-SearchBot", "PerplexityBot", "Google-Extended"]) assert.ok(CRITICAL_CRAWLERS.includes(bot), bot);
+});
+
+// llms.txt ---------------------------------------------------------------------
+
+test("llms.txt passes with an H1 and links; SPA fallback HTML fails", () => {
+  const ok = checkLlmsTxt(res("# Example\n> Summary\n\n## Docs\n- [A](https://e.com/a.md): a\n- [B](https://e.com/b.md)\n"));
+  assert.equal(ok.status, "pass");
+  assert.match(ok.evidence, /2 links/);
+  assert.equal(checkLlmsTxt(SPA).status, "fail");
+  assert.equal(checkLlmsTxt(res("nope", { status: 404 })).status, "fail");
+  assert.equal(checkLlmsTxt(res("just text, no title")).status, "warn");
+});
+
+test("llms-full.txt passes when present as text and is never critical", () => {
+  assert.equal(checkLlmsFull(res("# Example\n\nlots of text")).status, "pass");
+  const missing = checkLlmsFull(res("", { status: 404 }));
+  assert.equal(missing.status, "fail");
+  assert.equal(missing.critical, false);
+});
+
+// markdown twins -----------------------------------------------------------------
+
+test("markdown twin URL prefers <link rel=alternate type=text/markdown>, else /index.md or <path>.md", () => {
+  assert.equal(markdownTwinUrl("https://e.com/", '<link href="/home.md" type="text/markdown" rel="alternate">'), "https://e.com/home.md");
+  assert.equal(markdownTwinUrl("https://e.com/", "<html></html>"), "https://e.com/index.md");
+  assert.equal(markdownTwinUrl("https://e.com/pricing/", ""), "https://e.com/pricing.md");
+});
+
+test("markdown twin passes with both .md and Accept; warns with one; fails on HTML fallbacks", () => {
+  const md = res("# Pricing\n\nText", { type: "text/markdown; charset=utf-8" });
+  assert.equal(checkMarkdownTwin(md, md, "https://e.com/index.md").status, "pass");
+  assert.equal(checkMarkdownTwin(md, SPA, "https://e.com/index.md").status, "warn");
+  assert.equal(checkMarkdownTwin(SPA, SPA, "https://e.com/index.md").status, "fail");
+});
+
+// JSON-LD ------------------------------------------------------------------------
+
+const ld = (obj, attrs = 'type="application/ld+json"') => `<script ${attrs}>${JSON.stringify(obj)}</script>`;
+
+test("extracts JSON-LD regardless of attribute order and reports invalid JSON", () => {
+  const { nodes, errors } = extractJsonLd(`${ld({ "@type": "WebSite", name: "E", url: "https://e.com" }, "id='x' type='application/ld+json'")}<script type="application/ld+json">{bad</script>`);
+  assert.equal(nodes.length, 1);
+  assert.equal(errors.length, 1);
+});
+
+test("JSON-LD passes with Organization (or a subtype, array @type, inside @graph) and WebSite with required fields", () => {
+  const html = ld({ "@context": "https://schema.org", "@graph": [{ "@type": ["Organization", "ProfessionalService"], name: "E", url: "https://e.com" }, { "@type": "WebSite", name: "E", url: "https://e.com" }] });
+  const c = checkJsonLd(html);
+  assert.equal(c.status, "pass");
+  assert.match(c.evidence, /Organization/);
+});
+
+test("JSON-LD fails when absent or unparsable; warns on missing entity fields", () => {
+  assert.equal(checkJsonLd("<html><body>hi</body></html>").status, "fail");
+  assert.equal(checkJsonLd('<script type="application/ld+json">{oops</script>').status, "fail");
+  const c = checkJsonLd(ld({ "@type": "Organization", name: "E" }));
+  assert.equal(c.status, "warn");
+  assert.match(c.evidence, /url/);
+});
+
+// noindex / visible text ------------------------------------------------------------
+
+test("noindex in meta robots or X-Robots-Tag fails; otherwise passes", () => {
+  assert.equal(checkNoindex(res('<meta name="robots" content="noindex, follow">', { type: "text/html" })).status, "fail");
+  assert.equal(checkNoindex(res("<p>x</p>", { type: "text/html", headers: { "x-robots-tag": "noindex" } })).status, "fail");
+  assert.equal(checkNoindex(res('<meta name="robots" content="index, follow">', { type: "text/html" })).status, "pass");
+});
+
+test("content must be readable without JavaScript: an empty SPA shell fails", () => {
+  const words = Array.from({ length: 80 }, (_, i) => `word${i}`).join(" ");
+  assert.equal(checkVisibleText(`<html><head><script>var x = "${words}"</script></head><body><h1>Title</h1><p>${words}</p></body></html>`).status, "pass");
+  assert.equal(checkVisibleText(`<html><body><div id="root"></div><script>${words}</script></body></html>`).status, "fail");
+});
+
+// sitemap -------------------------------------------------------------------------
+
+test("sitemap passes when every url has lastmod; warns when some lack it; fails when missing", () => {
+  const xml = (n, lm) => `<urlset>${Array.from({ length: n }, (_, i) => `<url><loc>https://e.com/${i}</loc>${i < lm ? "<lastmod>2026-01-01</lastmod>" : ""}</url>`).join("")}</urlset>`;
+  assert.equal(checkSitemap(res(xml(3, 3), { type: "application/xml" }), "https://e.com/sitemap.xml").status, "pass");
+  assert.equal(checkSitemap(res(xml(3, 1), { type: "application/xml" }), "https://e.com/sitemap.xml").status, "warn");
+  assert.equal(checkSitemap(res("", { status: 404 }), "https://e.com/sitemap.xml").status, "fail");
+  assert.equal(checkSitemap(SPA, "https://e.com/sitemap.xml").status, "fail");
+});
+
+// MCP -------------------------------------------------------------------------------
+
+test("parses JSON and SSE JSON-RPC bodies", () => {
+  assert.deepEqual(parseRpc('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}').result, { ok: true });
+  assert.deepEqual(parseRpc('event: message\ndata: {"jsonrpc":"2.0","id":2,"result":{"tools":[]}}\n\n').result, { tools: [] });
+  assert.equal(parseRpc("<html>"), null);
+});
+
+test("MCP is optional: 404 is skipped; a working server passes with tool names", () => {
+  assert.equal(checkMcp(res("", { status: 404 }), null).status, "skip");
+  const init = res('{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"e","version":"1"},"protocolVersion":"2025-06-18"}}', { type: "application/json" });
+  const tools = res('data: {"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"list_services"},{"name":"get_service"}]}}\n\n', { type: "text/event-stream" });
+  const c = checkMcp(init, tools);
+  assert.equal(c.status, "pass");
+  assert.match(c.evidence, /list_services/);
+  assert.equal(c.critical, false);
+  assert.equal(checkMcp(res("<html>", { type: "text/html" }), null).status, "skip");
+});
+
+// scoring & report ---------------------------------------------------------------------
+
+test("score: critical items weigh 2, warn is half, skip is excluded; ok only if no critical fails", () => {
+  const s = score([
+    { id: "a", critical: true, status: "pass" },
+    { id: "b", critical: true, status: "warn" },
+    { id: "c", critical: false, status: "fail" },
+    { id: "d", critical: false, status: "skip" },
+  ]);
+  assert.deepEqual(s, { earned: 3, possible: 5, percent: 60, ok: true });
+  assert.equal(score([{ id: "a", critical: true, status: "fail" }]).ok, false);
+});
+
+test("report lists every check with its evidence and a score line", () => {
+  const out = report("https://e.com", [{ id: "llms", label: "llms.txt", critical: true, status: "pass", url: "https://e.com/llms.txt", evidence: "H1 and 3 links" }]);
+  assert.match(out, /PASS/);
+  assert.match(out, /https:\/\/e\.com\/llms\.txt/);
+  assert.match(out, /Score: 2\/2 \(100%\)/);
+});
+
+// CLI args ----------------------------------------------------------------------------------
+
+test("parseArgs validates the URL and flags", () => {
+  assert.deepEqual(parseArgs(["https://e.com", "--json"]), { url: "https://e.com/", json: true, mcpPath: "/mcp" });
+  assert.deepEqual(parseArgs(["e.com"]).url, "https://e.com/");
+  assert.throws(() => parseArgs([]), /usage/i);
+  assert.throws(() => parseArgs(["ftp://e.com"]), /http/);
+  assert.throws(() => parseArgs(["https://e.com", "--nope"]), /Unknown option/);
+});
