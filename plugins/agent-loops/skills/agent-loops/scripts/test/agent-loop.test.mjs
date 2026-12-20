@@ -21,7 +21,7 @@ for (let i = 0; i < args.length; i++) {
   if (!a.startsWith("-")) prompt = a;
 }
 if (!prompt) { console.error("Error: Input must be provided"); process.exit(1); }
-const role = /You are the (Staff Engineer|Principal Reviewer|Staff QA Tester)/.exec(prompt)[1];
+const role = /You are the (Staff Engineer|Principal Reviewer|Staff QA Tester)/.exec(prompt)?.[1] ?? "cloud";
 if (process.env.PROMPT_LOG) require("fs").appendFileSync(process.env.PROMPT_LOG, prompt + "\\n");
 if (role === "Staff Engineer") console.log(process.env.ENGINEER_OUTPUT ?? "https://github.com/o/r/pull/2");
 if (role === "Principal Reviewer") { console.log("reviewed"); process.exit(Number(process.env.REVIEWER_EXIT ?? 0)); }
@@ -195,4 +195,22 @@ test("--cloud stops once maxParallel tickets are In Progress", () => {
   const r = spawnSync("bash", [runner, "--project", "1", "--owner", "o", "--repo", "o/r", "--cloud"], { cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}` } });
   assert.equal(r.status, 3, r.stdout + r.stderr);
   assert.match(r.stdout, /maxParallel/);
+});
+
+test("--cloud counts in-flight tickets through a custom status field, ignoring epics", () => {
+  const card = (number, status, labels = []) => ({ "dev Status": status, labels, content: { number, type: "Issue", title: `T${number}`, repository: "o/r", body: "" } });
+  const go = (items) => {
+    const dir = cloudDir();
+    const config = JSON.parse(readFileSync(join(dir, ".agent-loops.json"), "utf8"));
+    writeFileSync(join(dir, ".agent-loops.json"), JSON.stringify({ ...config, statusField: "Dev Status", maxParallel: 1 }));
+    writeFileSync(join(dir, "board.json"), JSON.stringify({ items }));
+    writeFileSync(join(dir, "gh"), `#!/bin/sh\ncase "$*" in "project item-list"*) cat "${join(dir, "board.json")}" ;; "pr list"*) echo "[]" ;; *) echo ITEM ;; esac\n`);
+    writeFileSync(join(dir, "claude"), claudeStub);
+    for (const name of ["gh", "claude"]) chmodSync(join(dir, name), 0o755);
+    return spawnSync("bash", [runner, "--project", "1", "--owner", "o", "--repo", "o/r", "--cloud"], { cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}` } });
+  };
+  const full = go([card(1, "In Progress"), card(2, "Backlog")]);
+  assert.equal(full.status, 3, full.stdout + full.stderr);
+  const onlyEpic = go([card(1, "In Progress", ["epic"]), card(2, "Backlog")]);
+  assert.match(onlyEpic.stdout, /Cloud: #2/, onlyEpic.stderr);
 });

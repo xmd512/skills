@@ -93,14 +93,19 @@ if [ -z "$tickets" ]; then
   # Cloud dispatch returns at once, so a loop would otherwise start a paid
   # session for every Backlog ticket. In Progress cards count against maxParallel.
   if [ "$cloud" -eq 1 ]; then
-    free="$(node -e '
-      const fs = require("fs");
-      const [board, config, repo] = process.argv.slice(1);
-      const c = fs.existsSync(config) ? JSON.parse(fs.readFileSync(config, "utf8")) : {};
-      const running = JSON.parse(fs.readFileSync(board, "utf8")).items.filter(
-        (i) => i.status === ((c.states || {}).inProgress || "In Progress") && (i.content?.repository ?? repo).toLowerCase() === repo.toLowerCase());
-      console.log((c.maxParallel || 3) - running.length);
-    ' "$board" "$config" "$repo")"
+    free="$(node --input-type=module -e '
+      import { existsSync, readFileSync } from "node:fs";
+      import { pathToFileURL } from "node:url";
+      const [board, config, repo, picker] = process.argv.slice(1);
+      const { normalise, DEFAULT_STATES } = await import(pathToFileURL(picker));
+      const c = existsSync(config) ? JSON.parse(readFileSync(config, "utf8")) : {};
+      const skip = c.skipLabels ?? ["epic"];
+      const busy = { ...DEFAULT_STATES, ...(c.states ?? {}) }.inProgress;
+      const running = normalise(JSON.parse(readFileSync(board, "utf8")), { statusField: c.statusField ?? "Status" }).filter(
+        (i) => i.status === busy && i.type === "Issue" && (!i.repo || i.repo.toLowerCase() === repo.toLowerCase())
+          && !i.labels.some((l) => skip.includes(String(l).toLowerCase())));
+      console.log((c.maxParallel ?? 3) - running.length);
+    ' "$board" "$config" "$repo" "$here/next-ticket.mjs")"
     if [ "$free" -le 0 ]; then echo "Already at maxParallel tickets In Progress; not dispatching more."; exit 3; fi
     if [ "$parallel" -gt "$free" ]; then parallel="$free"; fi
   fi

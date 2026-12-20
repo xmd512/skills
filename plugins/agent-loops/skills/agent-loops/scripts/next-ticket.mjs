@@ -28,22 +28,31 @@ const USAGE =
  */
 export function dependencies(body = "") {
   const lines = body.split(/\r?\n/);
-  const line = lines.find((l) => /^\s*(?:[-*]\s+)?\*{0,2}depends on\b/i.test(l)) ?? lines.find((l) => /depends on/i.test(l));
-  if (!line) return [];
-  let written = line.replace(/^.*?depends on\b[\s:*]*/i, "");
+  // A label or heading wins over prose that happens to say "depends on".
+  let at = lines.findIndex((l) => /^\s*(?:#+\s*|[-*]\s+)?\*{0,2}depends on\b/i.test(l));
+  const explicit = at !== -1;
+  if (!explicit) at = lines.findIndex((l) => /depends on/i.test(l));
+  if (at === -1) return [];
+  let written = lines[at].replace(/^.*?depends on\b[\s:*]*/i, "");
   if (!written.trim()) {
-    // "## Depends on" or "**Depends on:**" with the list underneath.
-    const rest = lines.slice(lines.indexOf(line) + 1);
-    while (rest.length && !rest[0].trim()) rest.shift();
-    const end = rest.findIndex((l) => !/^\s*(?:[-*]|\d+\.)\s/.test(l));
-    written = rest.slice(0, end === -1 ? rest.length : end).join(" ").replace(/^\s*[-*]\s+/, "");
+    // "## Depends on" or "**Depends on:**" with the references underneath.
+    const listed = [];
+    for (const l of lines.slice(at + 1)) {
+      if (!l.trim()) continue;
+      if (!/^\s*(?:[-*]\s|\d+\.\s|#\d|[A-Z][A-Z0-9]+-\d)/.test(l)) break;
+      listed.push(l.replace(/^\s*(?:[-*]|\d+\.)\s+/, ""));
+    }
+    written = listed.join(" ");
   }
   const value = written
     .split(/\brelated\b\**:/i)[0]
     .replace(/\([^)]*\b(?:not|doesn't) (?:wait|depend)[^)]*\)/gi, "");
   if (/^none\b/i.test(value)) return [];
   // "#12" → 12; a Jira or Linear key like "PROJ-12" stays a string.
-  return [...value.matchAll(/#(\d+)|\b([A-Z][A-Z0-9]+-\d+)\b/g)].map((m) => (m[1] ? Number(m[1]) : m[2]));
+  // Keys count only on an explicit line: prose is full of "UTF-8" and "HTML-5".
+  return [...value.matchAll(/#(\d+)|\b([A-Z][A-Z0-9]+-\d+)\b/g)]
+    .filter((m) => m[1] || explicit)
+    .map((m) => (m[1] ? Number(m[1]) : m[2]));
 }
 
 /** Unchecked boxes under an "Inputs required" heading mean the human still owes something. */
@@ -134,6 +143,8 @@ export function pickNext(items, { states = DEFAULT_STATES, skipLabels = ["epic"]
   const byKey = new Map(items.filter((i) => i.number != null).map((i) => [keyOf(i.repo, i.number), i]));
   for (const i of items) if (i.key) byKey.set(i.key, i);
   const find = (item, ref) => byKey.get(typeof ref === "string" ? ref : keyOf(item.repo, ref));
+  const project = (key) => key.slice(0, key.lastIndexOf("-"));
+  const projects = new Set(items.filter((i) => i.key).map((i) => project(i.key)));
   const label = (ref) => (typeof ref === "string" ? ref : `#${ref}`);
   const finished = (dep) => dep.status === states.inProduction || (dep.status === states.done && !unmerged.has(dep.number));
   const skipped = [];
@@ -155,8 +166,8 @@ export function pickNext(items, { states = DEFAULT_STATES, skipLabels = ["epic"]
     }
     const open = dependencies(item.body).filter((n) => {
       const dep = find(item, n);
-      // A number that isn't on the board is ignored; a key we can't find blocks, so nothing starts early.
-      return dep ? !finished(dep) : typeof n === "string";
+      // A missing key from one of this board's projects blocks; anything else we can't find is ignored.
+      return dep ? !finished(dep) : typeof n === "string" && projects.has(project(n));
     });
     if (open.length) {
       const why = (n) => (find(item, n)?.status === states.done ? `${label(n)} (PR #${unmerged.get(find(item, n).number)} not merged)` : label(n));

@@ -241,3 +241,16 @@ test("a planner key blocks until that ticket is finished, even if it isn't on th
   assert.equal(pickNext(normalise([waiting])).next, null);
   assert.equal(pickNext(normalise([ticket(1, "Done"), waiting])).next.number, 2);
 });
+
+test("loose lists, bare references and earlier prose still give the dependencies", () => {
+  assert.deepEqual(dependencies("## Depends on\n\n- #12\n\n- #14\n\n## Goal"), [12, 14]);
+  assert.deepEqual(dependencies("## Depends on\n\n#12, #14"), [12, 14]);
+  assert.deepEqual(dependencies("**Depends on:**\n#12"), [12]);
+  assert.deepEqual(dependencies("This depends on the schema.\n\n## Depends on\n- #12"), [12]);
+});
+
+test("words that look like keys never block a ticket", () => {
+  assert.deepEqual(dependencies("The layout depends on HTML-5 support."), []);
+  const items = normalise([{ number: 9, status: "Backlog", type: "Issue", title: "t", body: "Depends on: UTF-8 everywhere", labels: [] }]);
+  assert.equal(pickNext(items).next.number, 9);
+});
