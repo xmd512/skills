@@ -66,7 +66,7 @@ See [references/parallelism.md](references/parallelism.md). In short:
 
 ## Run mode: point it at a board and a repo
 "Run agent-loops on <board URL> for <repo>" works tickets until none are workable:
-1. Pick the next ready ticket: top of Backlog, all dependencies Done, no missing inputs. `scripts/next-ticket.mjs` does this from a board export.
+1. Pick the next ready ticket: top of Backlog, all dependencies Done with their PRs merged, no missing inputs. `scripts/next-ticket.mjs` does this from a board export.
 2. Take it through phases 2–4. Run phase 1 first if there's new, un-ticketed work.
 3. Repeat. Stop when nothing is workable, on budget, after `max_tickets`, or after two failures on one ticket (move it to Blocked with the failure output).
 4. End with a summary of every card moved and every PR opened.

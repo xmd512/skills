@@ -3,8 +3,9 @@
 "Run agent-loops on <board URL> for <repo>" means: keep picking the next workable ticket and take it through the phases until nothing is workable or the budget runs out.
 
 ## Picking tickets
-`scripts/next-ticket.mjs <board.json> [--repo owner/name] [--parallel N] [--exclude 12,14] [--config .agent-loops.json] [--json]` reads a board export (`gh project item-list <n> --owner <o> --format json --limit 5000`).
+`scripts/next-ticket.mjs <board.json> [--repo owner/name] [--parallel N] [--exclude 12,14] [--open-prs prs.json] [--config .agent-loops.json] [--json]` reads a board export (`gh project item-list <n> --owner <o> --format json --limit 5000`).
 - **Workable:** in the Backlog column, an issue (not a PR or draft), not an epic, no unchecked boxes under "Inputs required", and every `Depends on:` ticket that's on this board is Done or In Production.
+- **Finished dependency:** In Production, or Done with no open PR in the repo that still closes it, so a chain pauses until the merge. Pass `--open-prs` with `gh pr list --state open --limit 1000 --json number,body,closingIssuesReferences` (the runner does). PRs in other repositories aren't seen.
 - **Order:** board order is priority.
 - **`--parallel N`:** up to N workable tickets with no dependencies among them and non-overlapping `Touches:` lines.
 - **Exit codes:** 0 picked · 3 nothing workable. Skipped tickets and their reasons go to stderr.

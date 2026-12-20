@@ -19,7 +19,7 @@ export const DEFAULT_STATES = {
 };
 
 const USAGE =
-  "usage: next-ticket.mjs <board.json> [--repo owner/name] [--parallel N] [--config .agent-loops.json] [--exclude 12,14] [--json]";
+  "usage: next-ticket.mjs <board.json> [--repo owner/name] [--parallel N] [--config .agent-loops.json] [--exclude 12,14] [--open-prs prs.json] [--json]";
 
 /**
  * "Depends on: #12, #14" (or "none") in the body → [12, 14]. A line that starts
@@ -95,6 +95,21 @@ export function normalise(exported, { statusField = "Status" } = {}) {
   }));
 }
 
+/**
+ * Issue number → the open PR that still closes it, from
+ * `gh pr list --state open --json number,body,closingIssuesReferences`.
+ * The body is read too: GitHub lists no closing issues for a stacked PR.
+ */
+export function unmergedWork(prs = []) {
+  const out = new Map();
+  for (const pr of prs) {
+    const linked = (pr.closingIssuesReferences ?? []).map((i) => i.number);
+    const written = [...String(pr.body ?? "").matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)/gi)].map((m) => Number(m[1]));
+    for (const n of [...linked, ...written]) out.set(n, pr.number);
+  }
+  return out;
+}
+
 const keyOf = (repo, number) => `${repo ?? ""}#${number}`;
 
 /** GitHub owner and repo names ignore case. An item without a repo matches any. */
@@ -104,11 +119,11 @@ const inRepo = (item, repo) => !repo || !item.repo || item.repo.toLowerCase() ==
  * Board order is priority order. A ticket is workable when it's in Backlog, is
  * an issue (not a PR or draft), belongs to `repo` (if given), isn't an epic or
  * excluded, owes no inputs, and every dependency on this board (same repo) is
- * Done or In Production.
+ * In Production, or Done with no open PR still closing it (`unmerged`).
  */
-export function pickNext(items, { states = DEFAULT_STATES, skipLabels = ["epic"], repo = null, exclude = [], considered = new Set() } = {}) {
+export function pickNext(items, { states = DEFAULT_STATES, skipLabels = ["epic"], repo = null, exclude = [], unmerged = new Map(), considered = new Set() } = {}) {
   const byKey = new Map(items.filter((i) => i.number != null).map((i) => [keyOf(i.repo, i.number), i]));
-  const finished = new Set([states.done, states.inProduction]);
+  const finished = (dep) => dep.status === states.inProduction || (dep.status === states.done && !unmerged.has(dep.number));
   const skipped = [];
   for (const item of items) {
     if (item.status !== states.backlog || item.type !== "Issue" || considered.has(item)) continue;
@@ -128,10 +143,11 @@ export function pickNext(items, { states = DEFAULT_STATES, skipLabels = ["epic"]
     }
     const open = dependencies(item.body).filter((n) => {
       const dep = byKey.get(keyOf(item.repo, n));
-      return dep && !finished.has(dep.status);
+      return dep && !finished(dep);
     });
     if (open.length) {
-      skipped.push({ number: item.number, reason: `waiting on ${open.map((n) => `#${n}`).join(", ")}` });
+      const why = (n) => (byKey.get(keyOf(item.repo, n)).status === states.done ? `#${n} (PR #${unmerged.get(n)} not merged)` : `#${n}`);
+      skipped.push({ number: item.number, reason: `waiting on ${open.map(why).join(", ")}` });
       continue;
     }
     return { next: item, skipped };
@@ -188,7 +204,7 @@ function readJson(path, what) {
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const valueOf = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
-  const flagsWithValues = new Set(["--repo", "--parallel", "--config", "--exclude"]);
+  const flagsWithValues = new Set(["--repo", "--parallel", "--config", "--exclude", "--open-prs"]);
   const file = args.find((a, i) => !a.startsWith("--") && !flagsWithValues.has(args[i - 1]));
   if (!file) fail(USAGE, 2);
 
@@ -210,6 +226,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     skipLabels: cfg.skipLabels ?? ["epic"],
     repo: valueOf("--repo") ?? null,
     exclude,
+    unmerged: valueOf("--open-prs") ? unmergedWork(readJson(valueOf("--open-prs"), "Open PR list")) : new Map(),
   };
   const { batch, skipped } = pickBatch(items, n, opts);
   const next = batch[0] ?? null;

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dependencies, missingInputs, normalise, pickBatch, pickNext, touches } from "../next-ticket.mjs";
+import { dependencies, missingInputs, normalise, pickBatch, pickNext, touches, unmergedWork } from "../next-ticket.mjs";
 
 const body = ({ deps = "none", inputs = "- [ ] None", touch } = {}) =>
   `**Owner:** Agent\n**Depends on:** ${deps}${touch ? `\n**Touches:** ${touch}` : ""}\n\n## Goal\nx\n\n## Inputs required from Xavier\n${inputs}\n\n## Acceptance criteria\n- [ ] works`;
@@ -208,4 +208,22 @@ test("--repo matches whatever its letter case", () => {
 test("a multi-word status field is read however gh cased its key", () => {
   const raw = { items: [{ ...item(1, null), "dev Status": "Backlog" }] };
   assert.equal(pickNext(normalise(raw, { statusField: "Dev Status" })).next?.number, 1);
+});
+
+test("a Done dependency waits while an open PR still closes it", () => {
+  const items = normalise({ items: [item(1, "Done"), item(2, "Backlog", { deps: "#1" })] });
+  for (const pr of [
+    { number: 7, closingIssuesReferences: [{ number: 1 }] },
+    { number: 7, body: "Stacked.\n\nCloses #1", closingIssuesReferences: [] },
+  ]) {
+    const { next, skipped } = pickNext(items, { unmerged: unmergedWork([pr]) });
+    assert.equal(next, null);
+    assert.match(skipped[0].reason, /#1 \(PR #7 not merged\)/);
+  }
+  assert.equal(pickNext(items, { unmerged: unmergedWork([{ number: 8, body: "Part of #1" }]) }).next.number, 2);
+});
+
+test("In Production counts as finished whatever PRs are open", () => {
+  const items = normalise({ items: [item(1, "In Production"), item(2, "Backlog", { deps: "#1" })] });
+  assert.equal(pickNext(items, { unmerged: new Map([[1, 7]]) }).next.number, 2);
 });

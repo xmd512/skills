@@ -82,13 +82,16 @@ move_card() { # move_card <ticket> <state key>; needs board ids in .agent-loops.
 tickets="$ticket"
 if [ -z "$tickets" ]; then
   board="$(mktemp)"
-  trap 'rm -f "$board"' EXIT
+  open_prs="$(mktemp)"
+  trap 'rm -f "$board" "$open_prs"' EXIT
   limit=5000
   gh project item-list "$project" --owner "$owner" --format json --limit "$limit" > "$board"
   count="$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).items.length)' "$board")"
   if [ "$count" -ge "$limit" ]; then echo "Board has $limit+ items; dependencies may be cut off. Archive done items first." >&2; exit 1; fi
+  # A Done dependency still waits while its PR is open.
+  gh pr list --repo "$repo" --state open --limit 1000 --json number,body,closingIssuesReferences > "$open_prs"
   set +e
-  picked="$(node "$here/next-ticket.mjs" "$board" --repo "$repo" --parallel "$parallel" --config "$config" --exclude "$(failed_twice)" --json)"
+  picked="$(node "$here/next-ticket.mjs" "$board" --repo "$repo" --parallel "$parallel" --config "$config" --exclude "$(failed_twice)" --open-prs "$open_prs" --json)"
   code=$?
   set -e
   if [ "$code" -eq 3 ]; then echo "Nothing workable on the board."; exit 3; fi

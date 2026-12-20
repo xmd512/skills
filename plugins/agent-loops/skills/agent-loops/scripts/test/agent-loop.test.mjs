@@ -173,7 +173,7 @@ test("--parallel keeps its worktrees out of the repo's commits", () => {
   git("remote", "add", "origin", origin);
   const board = JSON.stringify({ items: [1, 2].map((n) => ({ status: "Backlog", content: { number: n, type: "Issue", title: `T${n}`, repository: "o/r", body: `Touches: dir${n}` } })) });
   writeFileSync(join(dir, "board.json"), board);
-  writeFileSync(join(dir, "gh"), `#!/bin/sh\ncase "$*" in "project item-list"*) cat "${join(dir, "board.json")}" ;; "repo view"*) echo main ;; "pr list"*) ;; *) echo ITEM ;; esac\n`);
+  writeFileSync(join(dir, "gh"), `#!/bin/sh\ncase "$*" in "project item-list"*) cat "${join(dir, "board.json")}" ;; "repo view"*) echo main ;; "pr list"*closingIssuesReferences*) echo "[]" ;; "pr list"*) ;; *) echo ITEM ;; esac\n`);
   writeFileSync(join(dir, "claude"), claudeStub);
   for (const name of ["gh", "claude"]) chmodSync(join(dir, name), 0o755);
   const run = () => spawnSync("bash", [runner, "--project", "1", "--owner", "o", "--repo", "o/r", "--parallel", "2"], { cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}` } });
