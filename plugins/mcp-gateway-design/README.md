@@ -58,7 +58,7 @@ Findings:
 
 The token in the GitHub header, the database password in the DSN and the API key in the SSE URL are all redacted. `${JIRA_TOKEN}`-style references aren't flagged.
 
-Redaction is fail-closed: an argument, URL part or env value that isn't recognisably harmless is hidden and reported as a *possible* secret, so expect to dismiss some false alarms. It is not a secret scanner: a password that looks like an ordinary word, passed with no flag or name around it, or after a tool-specific short flag such as `redis-cli -a`, can't be told apart from a subcommand. The skill then classifies each server and works through the auth matrix, controls and rollout, and returns a doc based on [`references/design-doc-template.md`](skills/mcp-gateway-design/references/design-doc-template.md).
+Redaction is fail-closed: an argument, URL part or env value that isn't recognisably harmless is hidden and reported as a *possible* secret, so expect to dismiss some false alarms. It is not a secret scanner: a password that looks like an ordinary word, passed with no flag or name around it, or after a tool-specific short flag, can't be told apart from a subcommand (`redis-cli -a` is recognised; other tools' flags of this kind aren't). The skill then classifies each server and works through the auth matrix, controls and rollout, and returns a doc based on [`references/design-doc-template.md`](skills/mcp-gateway-design/references/design-doc-template.md).
 
 ## Tests and evals
 ```sh

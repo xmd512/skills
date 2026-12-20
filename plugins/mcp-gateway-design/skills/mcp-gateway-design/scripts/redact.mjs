@@ -10,9 +10,13 @@ const TOKEN_PREFIX =
 const FLAG = /^--?[A-Za-z][\w-]*$/;
 const HEADER_FLAG = /^(-H|--headers?)$/;
 // `--header Name value`, or `--header=Name value`: the word after a bare name is its value.
-const BARE_NAME = /^[A-Za-z][\w-]*:?$/;
-const HEADER_FLAG_WITH_NAME = /^(-H|--headers?)=[A-Za-z][\w-]*:?$/;
-const ASSIGNED = /^((?:--?)?[A-Za-z_][\w.-]*)=([\s\S]*)$/;
+const BARE_NAME = /^[A-Za-z][\w-]*\s*(:\s*)?$/;
+const HEADER_FLAG_WITH_NAME = /^(-H|--headers?)=[A-Za-z][\w-]*\s*(:\s*)?$/;
+// `name=value`, optionally behind a flag that takes an assignment (`--env=NAME=value`).
+const ASSIGNED = /^(\s*(?:(?:--env|--set|-e)=)?(?:--?)?[A-Za-z_][\w.-]*)=([\s\S]*)$/;
+// redis-cli takes its password after `-a`, which means something else almost everywhere else.
+const REDIS_CLI = /(^|[\s\\/=;&|(])redis-cli(\.exe)?($|[\s;&|)])/i;
+const REDIS_PASSWORD_FLAG = /^(-a|--pass)$/;
 // A trailing `@ref` on a git install URL. Only a dotted host and an obvious ref qualify.
 const GIT_REF = /^(git\+[a-z]+:\/\/[\w-]+(?:\.[\w-]+)+\/[^@?#]*)(@(?:v?\d+(?:\.\d+)*|main|master|[0-9a-f]{7,40}))$/;
 const IMAGE_DIGEST = /@sha256:[0-9a-f]{64}$/;
@@ -195,14 +199,14 @@ function word(value) {
 }
 
 /** A command line, where a flag changes what the next word means. */
-function list(words, inShell = false) {
+function list(words, inShell = false, redis = false) {
   const out = [];
   let hideRest = false;
   for (let i = 0; i < words.length; i++) {
     const w = words[i];
     const prev = i > 0 ? words[i - 1] : "";
     const isFlag = /^--?[A-Za-z][\w-]*(=|$)/.test(w);
-    if (hideRest) out.push(unlessPure(w));
+    if (hideRest || (redis && REDIS_PASSWORD_FLAG.test(prev))) out.push(unlessPure(w));
     else if (FLAG.test(prev) && !prev.startsWith("--no-") && isSecretName(prev) && !isFlag) out.push(unlessPure(w));
     else if (HEADER_FLAG.test(prev)) out.push(header(w));
     else if (!isFlag && (HEADER_FLAG_WITH_NAME.test(prev) || (HEADER_FLAG.test(words[i - 2] ?? "") && BARE_NAME.test(prev))))
@@ -214,6 +218,7 @@ function list(words, inShell = false) {
     else out.push(word(w));
     // In an unquoted shell string a header value can span several words.
     if (inShell && (HEADER_FLAG.test(w) || HEADER_FLAG_WITH_NAME.test(w) || (/^[\w-]+:$/.test(w) && isSecretName(w)))) hideRest = true;
+    redis ||= REDIS_CLI.test(w);
   }
   return out;
 }
@@ -264,11 +269,13 @@ export function hasLiteral(value) {
 export const redactValue = (value) => withReferences(String(value), word);
 
 /** A whole argument vector. Non-strings can't be classified, so they are hidden. */
-export function redactArgs(args) {
+export function redactArgs(args, command = "") {
+  const isRedis = (a) => typeof a === "string" && REDIS_CLI.test(a);
   return args.map((a, i) => {
     if (typeof a !== "string" && typeof a !== "number") return hidden;
     // Two words of context: a flag, and the name it may have introduced.
     const before = args.slice(Math.max(0, i - 2), i).map(String);
-    return withReferences(String(a), (masked) => list([...before, masked]).at(-1));
+    const redis = isRedis(command) || args.slice(0, i).some(isRedis);
+    return withReferences(String(a), (masked) => list([...before, masked], false, redis).at(-1));
   });
 }

@@ -394,3 +394,52 @@ test("git refs, image digests and app bundles are not mistaken for secrets", () 
   assertHidden(args(`git+https://user:${WORD}@github.com/org/repo@v1.0.0`), WORD);
   assertHidden(args(`git+https://user:12/${WORD}@main`), WORD);
 });
+
+test("the password after redis-cli -a or --pass is hidden", () => {
+  for (const cfg of [
+    { command: "redis-cli", args: ["-a", WORD] },
+    { command: "/usr/local/bin/redis-cli", args: ["-h", "cache", "-a", WORD] },
+    { command: "redis-cli", args: ["--pass", WORD] },
+    { command: "redis-cli", args: [`--pass=${WORD}`] },
+    { command: "redis-cli", args: ["-a", `-${WORD}`] },
+    { command: "redis-cli -h cache", args: ["-a", WORD] },
+    { command: `redis-cli -a ${WORD}` },
+    { command: "docker", args: ["run", "-i", "--rm", "redis", "redis-cli", "-a", WORD] },
+    { command: "docker", args: ["run", "--entrypoint=redis-cli", "redis", "-a", WORD] },
+    { command: "sh", args: ["-c", `redis-cli -a ${WORD} ping`] },
+    { command: "sh", args: ["-c", `cd /tmp && /usr/bin/redis-cli --pass ${WORD}`] },
+    { command: "srv", env: { CMD: `redis-cli -a ${WORD}` } },
+  ]) {
+    assertHidden(cfg, WORD);
+  }
+  for (const cfg of [
+    { command: "redis-cli", args: ["-a", "${REDIS_PW}"] },
+    { command: "srv", args: ["-a", "stdio"] },
+  ]) {
+    const s = describeServer("s", cfg, "c", "file");
+    assert.equal(s.target, [cfg.command, ...cfg.args].join(" "));
+    assert.deepEqual(s.literalSecrets, []);
+  }
+});
+
+test("a header name padded with spaces still hides the value that follows", () => {
+  for (const cfg of [
+    args("--header", "X-Api-Key: ", WORD),
+    args("-H", "X-Api-Key :", WORD),
+    args("--header=X-Api-Key: ", WORD),
+  ]) {
+    assertHidden(cfg, WORD);
+  }
+});
+
+test("a secret assigned behind a wrapper flag or leading space is hidden whole", () => {
+  for (const a of [
+    `--env=PASSWORD=correct ${WORD}`,
+    `-e=PASSWORD=correct ${WORD}`,
+    `--set=db.password=correct ${WORD}`,
+    ` --password=correct ${WORD}`,
+    `--password=a=b ${WORD}`,
+  ]) {
+    assertHidden(args(a), WORD);
+  }
+});
