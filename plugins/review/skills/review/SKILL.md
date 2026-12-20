@@ -97,6 +97,14 @@ Bursts of comments, replies, issues and merges can get content creation blocked 
 - On a 403 mentioning a secondary rate limit: stop writing, wait for `retry-after` (else at least a minute, doubling), then check what already exists before retrying, so nothing is posted twice.
 - Don't route around it through another API or tool: it follows the account.
 
+## Tell the user
+
+Do this when a PR needs their decision, a run stops early, and when it finishes. Don't wait to be asked.
+
+- On each PR that needs them: one comment that tags `@<login>` with the exact question and what happens after they answer. Also assign them (`gh pr edit N --add-assignee <login>`). Never tag anyone else.
+- GitHub doesn't notify people about their own account's activity, and this run usually posts as the user. So also send a push or desktop notification if the harness has one, and ask the question in the session.
+- One notification per event, short, naming the PR and what is needed.
+
 ## 5. After
 
 Run the default branch's checks once everything is merged, and confirm any deploy. If the repo tracks a board, move the cards.
