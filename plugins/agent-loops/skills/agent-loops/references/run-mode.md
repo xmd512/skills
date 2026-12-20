@@ -23,12 +23,12 @@ For other planners, export the board to the same normal shape (`[{ number, title
 
 
 ## Exit codes and failures
-`0` ticket done (QA passed) · `3` nothing workable · `4` ticket didn't finish (blocked, no PR, or QA failed twice) · `1` error · `2` usage. `while agent-loop.sh …; do :; done` stops at the first non-zero exit.
+`0` ticket done (QA passed) · `3` nothing workable · `4` ticket didn't finish (blocked, no PR, review didn't finish, or QA failed twice) · `1` error · `2` usage. `while agent-loop.sh …; do :; done` stops at the first non-zero exit.
 
-Each unfinished run is recorded in `.git/agent-loops-failures`, a local file that's never committed. After **two**, the runner comments on the ticket, moves it to Blocked (when `.agent-loops.json` has the board IDs), and the picker skips it. If QA returns `BACK TO ENGINEERING`, the Engineer gets one fix round on the same PR before that counts as a failure.
+A blocked ticket moves to Blocked straight away. Any other unfinished run is recorded in `.git/agent-loops-failures`, a local file that's never committed. After the first, the card goes back to Backlog to be retried (this and the Blocked move need the board IDs in `.agent-loops.json`). After **two**, the runner comments on the ticket, moves it to Blocked (when `.agent-loops.json` has the board IDs), and the picker skips it. If QA returns `BACK TO ENGINEERING`, the Engineer gets one fix round on the same PR before that counts as a failure.
 
 ## Guard rails (built into the runner)
-- `--allowedTools` grants only file tools plus `git`, `gh`, package managers, `node` and `curl`, so headless phases can work without prompts.
+- `--allowedTools` grants only file tools plus `git`, `gh`, package managers, `node` and `curl`, so headless phases can work without prompts. For other stacks, add the repo's own tools: `AGENT_LOOP_ALLOW='Bash(pytest:*) Bash(make:*)' scripts/agent-loop.sh …`.
 - `--disallowedTools` denies the common merge, force-push, push-to-default-branch, repo-delete and deploy commands. Deny wins over allow. Prefix rules can't catch every variant (`gh api` calls, scripts), so **branch protection plus a non-admin token is the real guard**.
 - `--cloud` sessions use the cloud environment's own permission settings; the local deny list doesn't travel. Keep branch protection on.
 - Boards with 5,000+ items stop the runner (dependencies could be cut off); archive finished items.

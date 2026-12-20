@@ -41,6 +41,6 @@ Next ticket: https://github.com/xmd512/xavier.engineering/issues/10
 - `evals/`: `claude plugin eval` cases
 
 ## Guard rails
-Never merges, deploys or force-pushes (the runner denies these at the tool level). Never invents facts, labels or prices; asks on the ticket instead. Never writes secrets to files.
+The loop never merges, deploys or force-pushes. The runner denies the common commands for these, but that's best-effort (and `--cloud` uses the cloud environment's own permissions): branch protection plus a non-admin token is the real guard. Never invents facts, labels or prices; asks on the ticket instead. Never writes secrets to files.
 
 MIT · Built by [xavier.engineering](https://xavier.engineering)

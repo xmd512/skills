@@ -27,7 +27,7 @@ const USAGE =
  * "does not wait on #n" notes aren't dependencies.
  */
 export function dependencies(body = "") {
-  const lines = body.split("\n");
+  const lines = body.split(/\r?\n/);
   const line = lines.find((l) => /^\s*(?:[-*]\s+)?\*{0,2}depends on\b/i.test(l)) ?? lines.find((l) => /depends on/i.test(l));
   if (!line) return [];
   const value = line
@@ -40,7 +40,7 @@ export function dependencies(body = "") {
 
 /** Unchecked boxes under an "Inputs required" heading mean the human still owes something. */
 export function missingInputs(body = "") {
-  const lines = body.split("\n");
+  const lines = body.split(/\r?\n/);
   const start = lines.findIndex((l) => /^#+\s*inputs required/i.test(l));
   if (start === -1) return [];
   const out = [];
@@ -54,13 +54,22 @@ export function missingInputs(body = "") {
 
 /** Optional "Touches: src/app/start, src/lib/brief.ts" line → path prefixes, for safe parallelism. */
 export function touches(body = "") {
-  const line = body.split("\n").find((l) => /^\*{0,2}touches:?\*{0,2}/i.test(l.trim()));
+  const line = body.split(/\r?\n/).find((l) => /^\*{0,2}touches:?\*{0,2}/i.test(l.trim()));
   if (!line) return [];
   return line
     .replace(/^.*?touches:?\*{0,2}/i, "")
     .split(",")
-    .map((p) => p.replace(/[`*]/g, "").trim())
-    .filter(Boolean);
+    .map(pathPrefix)
+    .filter((p) => p !== null);
+}
+
+/** "./src/app/**" → "src/app". A leading glob gives "", which overlaps everything. */
+function pathPrefix(written) {
+  const path = written.replace(/`/g, "").trim().replace(/^\.\//, "");
+  if (!path) return null;
+  const parts = path.split("/");
+  const glob = parts.findIndex((part) => /[*?[{]/.test(part));
+  return (glob === -1 ? parts : parts.slice(0, glob)).join("/");
 }
 
 const overlaps = (a, b) => a.some((x) => b.some((y) => x.startsWith(y) || y.startsWith(x)));

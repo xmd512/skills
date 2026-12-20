@@ -176,3 +176,16 @@ test("a ticket never joins a batch ahead of a dependency that was left out of it
   });
   assert.deepEqual(pickBatch(items, 3).batch.map((t) => t.number), [1]);
 });
+
+test("bodies with CRLF line endings are read the same", () => {
+  const crlf = body({ inputs: "- [ ] Stripe account", deps: "#3", touch: "docs" }).replaceAll("\n", "\r\n");
+  assert.deepEqual(missingInputs(crlf), ["Stripe account"]);
+  assert.deepEqual(dependencies(crlf), [3]);
+  assert.deepEqual(touches(crlf), ["docs"]);
+});
+
+test("Touches written with ./ or globs still overlap", () => {
+  assert.deepEqual(touches("Touches: ./src/app/**, src/*.ts, docs/"), ["src/app", "src", "docs/"]);
+  const items = normalise({ items: [item(1, "Backlog", { touch: "src/*.ts" }), item(2, "Backlog", { touch: "./src/a.ts" }), item(3, "Backlog", { touch: "**/*.md" }), item(4, "Backlog", { touch: "scripts" })] });
+  assert.deepEqual(pickBatch(items, 4).batch.map((t) => t.number), [1, 4]);
+});
