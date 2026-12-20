@@ -23,7 +23,7 @@ The five-minute path and the rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Skills
 
-| Skill | What it does |
+| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Skill&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | What it does |
 | --- | --- |
 | [agent-loops](plugins/agent-loops) | Point it at a board and a repo; it works tickets through Staff TPM → Staff SWE → Principal SWE (Reviewer) → Staff QA Tester, in parallel where safe |
 | [agent-a11y](plugins/agent-a11y) | Audit any website for AI-agent readiness with evidence, and fix a Next.js repo you own, tests first |
