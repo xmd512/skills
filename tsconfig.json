@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": true,
+    "target": "es2023",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "skipLibCheck": true,
+    "typeRoots": [".typecheck/node_modules/@types"],
+    "types": ["node"]
+  },
+  "include": ["scripts/**/*.mjs", "plugins/**/*.mjs", "drafts/**/*.mjs"],
+  "exclude": ["**/test/**", ".typecheck"]
+}

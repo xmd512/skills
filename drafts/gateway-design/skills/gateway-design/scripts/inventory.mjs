@@ -25,7 +25,47 @@ Options:
   --help    show this help
 `;
 
-/** Known config locations, as a pure function of the environment. */
+/**
+ * @typedef {{ cwd: string; home: string; platform: string; env: Record<string, string | undefined> }} Environment
+ * @typedef {Environment & { readFile(path: string): string; stdout(text: string): void; stderr(text: string): void }} Deps
+ * @typedef {{ path: string; scope: string; client?: string }} ConfigLocation
+ */
+
+/**
+ * One server entry as the clients document it. Nothing is validated on the way
+ * in, so the code still checks what it reads.
+ * @typedef {object} ServerConfig
+ * @property {string} [type]
+ * @property {string} [command]
+ * @property {unknown[]} [args]
+ * @property {string} [url]
+ * @property {Record<string, unknown>} [env]
+ * @property {Record<string, unknown>} [headers]
+ */
+
+/**
+ * @typedef {Record<string, ServerConfig | null>} ServerMap
+ * @typedef {{ mcpServers?: ServerMap; servers?: ServerMap; projects?: Record<string, { mcpServers?: ServerMap } | null> }} ConfigFile
+ */
+
+/**
+ * @typedef {object} ServerRow
+ * @property {string} name
+ * @property {string} transport
+ * @property {string} target
+ * @property {string} scope
+ * @property {string} source
+ * @property {string[]} envKeys
+ * @property {string[]} headerKeys
+ * @property {string[]} literalSecrets
+ * @property {string} [note]
+ */
+
+/**
+ * Known config locations, as a pure function of the environment.
+ * @param {Environment} environment
+ * @returns {ConfigLocation[]}
+ */
 export function defaultPaths({ cwd, home, platform, env }) {
   const desktop =
     platform === "darwin"
@@ -51,6 +91,7 @@ export function defaultPaths({ cwd, home, platform, env }) {
   ];
 }
 
+/** @param {ServerConfig} cfg */
 export function transportOf(cfg) {
   // A type that isn't a string can't be trusted to name a transport.
   if (cfg.type && typeof cfg.type !== "string") return "unknown";
@@ -61,7 +102,10 @@ export function transportOf(cfg) {
   return "unknown";
 }
 
-/** Host (and port) only: never userinfo, path or query. */
+/**
+ * Host (and port) only: never userinfo, path or query.
+ * @param {unknown} url
+ */
 export function urlHost(url) {
   const { text } = redactValue(url);
   if (/^\$\{[^{}]*\}$/.test(text)) return text;
@@ -69,12 +113,19 @@ export function urlHost(url) {
   return host && !host.includes("<redacted>") ? host : "<invalid url>";
 }
 
-/** Redacts anything in one command-line argument that isn't recognisably harmless. */
+/**
+ * Redacts anything in one command-line argument that isn't recognisably harmless.
+ * @param {unknown} arg
+ */
 export function redactArg(arg) {
   return redactArgs([arg])[0].text;
 }
 
-/** Whether an env or header entry holds (or may hold) a literal secret. */
+/**
+ * Whether an env or header entry holds (or may hold) a literal secret.
+ * @param {string} key
+ * @param {string} value
+ */
 function isLiteralSecret(key, value) {
   if (isSecretName(key)) return !/^(true|false)?$/i.test(value) && hasLiteral(value);
   // Opaque identifiers (team, project, region) are expected here.
@@ -82,9 +133,17 @@ function isLiteralSecret(key, value) {
   return redactValue(value).secret;
 }
 
+/**
+ * @param {string} name
+ * @param {ServerConfig | null | undefined} cfg
+ * @param {string} source
+ * @param {string} scope
+ * @returns {ServerRow}
+ */
 export function describeServer(name, cfg, source, scope) {
   cfg = cfg && typeof cfg === "object" ? cfg : {};
   const transport = transportOf(cfg);
+  /** @type {string[]} */
   const literalSecrets = [];
   let target = "";
   if (cfg.command) {
@@ -98,11 +157,12 @@ export function describeServer(name, cfg, source, scope) {
     if (redactValue(cfg.url).secret) literalSecrets.push("url");
     if (!cfg.command) target = urlHost(cfg.url);
   }
+  /** @param {unknown} o */
   const keysOf = (o) => (o && typeof o === "object" ? Object.keys(o) : []);
   const envKeys = keysOf(cfg.env);
   const headerKeys = keysOf(cfg.headers);
-  for (const k of envKeys) if (isLiteralSecret(k, String(cfg.env[k]))) literalSecrets.push(`env.${k}`);
-  for (const k of headerKeys) if (isLiteralSecret(k, String(cfg.headers[k]))) literalSecrets.push(`headers.${k}`);
+  for (const k of envKeys) if (isLiteralSecret(k, String(/** @type {Record<string, unknown>} */ (cfg.env)[k]))) literalSecrets.push(`env.${k}`);
+  for (const k of headerKeys) if (isLiteralSecret(k, String(/** @type {Record<string, unknown>} */ (cfg.headers)[k]))) literalSecrets.push(`headers.${k}`);
   return {
     name,
     transport,
@@ -116,9 +176,16 @@ export function describeServer(name, cfg, source, scope) {
   };
 }
 
-/** Server entries only; anything else in the file (accounts, history) is ignored. */
+/**
+ * Server entries only; anything else in the file (accounts, history) is ignored.
+ * @param {ConfigFile | null | undefined} json
+ * @param {string} source
+ * @param {string} scope
+ */
 export function extractServers(json, source, scope) {
+  /** @type {ServerRow[]} */
   const out = [];
+  /** @param {ServerMap | undefined} servers @param {string} sc */
   const add = (servers, sc) => {
     if (!servers || typeof servers !== "object") return;
     for (const [name, cfg] of Object.entries(servers)) out.push(describeServer(name, cfg, source, sc));
@@ -132,6 +199,7 @@ export function extractServers(json, source, scope) {
   return out;
 }
 
+/** @param {ServerRow[]} rows */
 export function formatTable(rows) {
   const head = ["NAME", "TRANSPORT", "TARGET", "SCOPE", "SECRETS (keys only)"];
   const body = rows.map((r) => [
@@ -142,10 +210,12 @@ export function formatTable(rows) {
     [r.envKeys.length ? `env: ${r.envKeys.join(", ")}` : "", r.headerKeys.length ? `headers: ${r.headerKeys.join(", ")}` : ""].filter(Boolean).join("; ") || "-",
   ]);
   const widths = head.map((h, i) => Math.max(h.length, ...body.map((b) => b[i].length)));
+  /** @param {string[]} cells */
   const line = (cells) => cells.map((c, i) => (i === cells.length - 1 ? c : c.padEnd(widths[i]))).join("  ");
   return [line(head), ...body.map(line)].join("\n");
 }
 
+/** @param {ServerRow[]} rows */
 function findings(rows) {
   const out = [];
   for (const r of rows) {
@@ -155,17 +225,25 @@ function findings(rows) {
   return out;
 }
 
-/** VS Code reads JSONC: drop a BOM, comments and trailing commas, leaving strings alone. */
+/**
+ * VS Code reads JSONC: drop a BOM, comments and trailing commas, leaving strings alone.
+ * @param {string} text
+ */
 export function parseJsonc(text) {
   const clean = text
     .replace(/^\uFEFF/, "")
-    .replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, string) => string ?? " ")
-    .replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, (_, string) => string ?? "");
+    .replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, /** @type {string | undefined} */ string) => string ?? " ")
+    .replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, (_, /** @type {string | undefined} */ string) => string ?? "");
   return JSON.parse(clean);
 }
 
-/** One entry per file; if two locations are the same file, the user-level one wins. */
+/**
+ * One entry per file; if two locations are the same file, the user-level one wins.
+ * @param {ConfigLocation[]} targets
+ * @param {string} cwd
+ */
 function uniqueTargets(targets, cwd) {
+  /** @type {Map<string, ConfigLocation>} */
   const byPath = new Map();
   for (const t of targets) {
     const key = resolve(cwd, t.path);
@@ -174,7 +252,11 @@ function uniqueTargets(targets, cwd) {
   return [...byPath.values()];
 }
 
-/** CLI entry point with injected I/O so it can be tested without touching the real disk. */
+/**
+ * CLI entry point with injected I/O so it can be tested without touching the real disk.
+ * @param {string[]} argv
+ * @param {Deps} deps
+ */
 export function run(argv, deps) {
   const flags = argv.filter((a) => a.startsWith("-"));
   const paths = argv.filter((a) => !a.startsWith("-"));
@@ -197,11 +279,12 @@ export function run(argv, deps) {
     try {
       text = deps.readFile(t.path);
     } catch (err) {
-      if (err.code === "ENOENT" && !explicit) continue;
-      deps.stderr(`inventory: ${t.path}: ${err.code === "ENOENT" ? "not found" : "cannot read"}\n`);
+      if (/** @type {NodeJS.ErrnoException} */ (err).code === "ENOENT" && !explicit) continue;
+      deps.stderr(`inventory: ${t.path}: ${/** @type {NodeJS.ErrnoException} */ (err).code === "ENOENT" ? "not found" : "cannot read"}\n`);
       failed = true;
       continue;
     }
+    /** @type {ConfigFile | null} */
     let json;
     try {
       json = parseJsonc(text);

@@ -40,24 +40,67 @@ export const OTHER_CRAWLERS = [
 // ---------------------------------------------------------------------------
 // helpers
 
+/**
+ * @typedef {object} Fetched
+ * @property {number} status HTTP status, or 0 when the request itself failed
+ * @property {string} url
+ * @property {Record<string, string>} headers
+ * @property {string} body
+ * @property {string} [error] why the request failed, when status is 0
+ */
+/** @typedef {Fetched | null | undefined} MaybeFetched */
+/** @typedef {"pass" | "warn" | "fail" | "skip"} Status */
+/**
+ * @typedef {object} Check
+ * @property {string} id
+ * @property {string} label
+ * @property {boolean} critical
+ * @property {Status} status
+ * @property {string} [url]
+ * @property {string} evidence
+ * @property {string} [fix]
+ */
+
+/** @type {(r: MaybeFetched, name: string) => string} */
 const header = (r, name) => r?.headers?.[name.toLowerCase()] ?? "";
+/** @type {(r: MaybeFetched) => boolean} */
 const isHtml = (r) => /text\/html/i.test(header(r, "content-type")) || /^\s*<(!doctype html|html)/i.test(r?.body ?? "");
+/**
+ * @param {MaybeFetched} r
+ * @returns {r is Fetched & { status: 200 }}
+ */
 const ok = (r) => r?.status === 200;
 // robots.txt never starts with "<", so its body decides: some servers label a valid file text/html.
+/** @type {(r: MaybeFetched) => boolean} */
 const isMarkupBody = (r) => /^\s*</.test(r?.body ?? "");
 // Script and style content is matched first, so a "<!--" inside a string isn't read as a comment.
 const COMMENT_OR_CODE = /<(script|style)(?=[\s/>])[\s\S]*?<\/\1>|<!--(?:>|->|[\s\S]*?(?:-->|$))/gi;
+/** @type {(html: string) => string} */
 const stripComments = (html) => html.replace(COMMENT_OR_CODE, (m, element) => (element ? m : " "));
 // For reading tags: markup quoted inside a script string isn't on the page.
+/** @type {(html: string) => string} */
 const stripCommentsAndCode = (html) => html.replace(COMMENT_OR_CODE, " ");
+/** @type {(id: string, label: string, critical: boolean, status: Status, url: string | undefined, evidence: string, fix?: string) => Check} */
 const check = (id, label, critical, status, url, evidence, fix) => ({ id, label, critical, status, url, evidence, ...(fix && status !== "pass" ? { fix } : {}) });
 
 // ---------------------------------------------------------------------------
 // robots.txt (RFC 9309)
 
+/** @typedef {{ allow: boolean, path: string }} RobotsRule */
+/** @typedef {{ agents: string[], rules: RobotsRule[] }} RobotsGroup */
+/** @typedef {{ groups: RobotsGroup[], sitemaps: string[] }} Robots */
+/** @typedef {"allowed" | "partial" | "blocked"} CrawlerAccess */
+
+/**
+ * @param {string} text
+ * @returns {Robots}
+ */
 export function parseRobots(text) {
+  /** @type {RobotsGroup[]} */
   const groups = [];
+  /** @type {string[]} */
   const sitemaps = [];
+  /** @type {RobotsGroup | null} */
   let current = null;
   let lastWasAgent = false;
   for (const raw of text.split(/\r?\n/)) {
@@ -69,7 +112,7 @@ export function parseRobots(text) {
     // Only rules end a run of user-agent lines; other records must not split a group (RFC 9309).
     if (key === "user-agent") {
       if (!lastWasAgent) groups.push((current = { agents: [], rules: [] }));
-      current.agents.push(value.toLowerCase());
+      /** @type {RobotsGroup} */ (current).agents.push(value.toLowerCase());
       lastWasAgent = true;
     } else if (key === "sitemap") {
       sitemaps.push(value);
@@ -81,13 +124,20 @@ export function parseRobots(text) {
   return { groups, sitemaps };
 }
 
+/** @type {(path: string) => RegExp} */
 const pattern = (path) => new RegExp(`^${path.replace(/[.+?^{}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\\?\$$/, "$")}`);
 
-/** "allowed" | "partial" | "blocked" for the site root, per RFC 9309 group and longest-match rules. */
+/**
+ * "allowed" | "partial" | "blocked" for the site root, per RFC 9309 group and longest-match rules.
+ * @param {Robots} robots
+ * @param {string} bot
+ * @returns {CrawlerAccess}
+ */
 export function crawlerAccess(robots, bot) {
   const named = robots.groups.filter((g) => g.agents.includes(bot.toLowerCase()));
   const groups = named.length ? named : robots.groups.filter((g) => g.agents.includes("*"));
   const rules = groups.flatMap((g) => g.rules).filter((r) => r.path !== "");
+  /** @type {(path: string) => boolean} */
   const allowedAt = (path) => {
     const matching = rules.filter((r) => pattern(r.path).test(path));
     matching.sort((a, b) => b.path.length - a.path.length || Number(b.allow) - Number(a.allow));
@@ -97,6 +147,10 @@ export function crawlerAccess(robots, bot) {
   return rules.some((r) => !r.allow && !allowedAt(r.path.replace(/[*$]/g, ""))) ? "partial" : "allowed";
 }
 
+/**
+ * @param {MaybeFetched} r
+ * @returns {Check}
+ */
 export function checkRobots(r) {
   const label = "robots.txt allows AI crawlers";
   if (r && (r.status === 0 || r.status >= 500))
@@ -104,6 +158,7 @@ export function checkRobots(r) {
   if (!ok(r) || isMarkupBody(r))
     return check("robots", label, true, "warn", r?.url, `No robots.txt (HTTP ${r?.status ?? 0}${isMarkupBody(r) ? ", HTML fallback" : ""}). Crawlers default to allowed.`, "Serve /robots.txt that names the AI crawlers with Allow: / and points to the sitemap.");
   const robots = parseRobots(r.body);
+  /** @type {(bots: string[]) => [string, CrawlerAccess][]} */
   const access = (bots) => bots.map((b) => [b, crawlerAccess(robots, b)]);
   const critical = access(CRITICAL_CRAWLERS);
   const other = access(OTHER_CRAWLERS);
@@ -125,6 +180,10 @@ export function checkRobots(r) {
 // ---------------------------------------------------------------------------
 // llms.txt / llms-full.txt (https://llmstxt.org)
 
+/**
+ * @param {MaybeFetched} r
+ * @returns {Check}
+ */
 export function checkLlmsTxt(r) {
   const label = "/llms.txt";
   const fix = "Serve /llms.txt: an H1 with the site name, a > summary, then ## sections of [title](url): description links (ideally to markdown twins).";
@@ -133,10 +192,14 @@ export function checkLlmsTxt(r) {
   const first = r.body.split(/\r?\n/).find((l) => l.trim());
   const h1 = /^#\s+\S/.test(first ?? "");
   const links = [...r.body.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)].length;
-  const evidence = `${h1 ? `H1 "${first.replace(/^#\s+/, "").trim()}"` : "no H1 title on the first line"}, ${links} links, ${r.body.length} bytes`;
+  const evidence = `${h1 ? `H1 "${/** @type {string} */ (first).replace(/^#\s+/, "").trim()}"` : "no H1 title on the first line"}, ${links} links, ${r.body.length} bytes`;
   return check("llms", label, true, h1 && links > 0 ? "pass" : "warn", r.url, evidence, fix);
 }
 
+/**
+ * @param {MaybeFetched} r
+ * @returns {Check}
+ */
 export function checkLlmsFull(r) {
   const label = "/llms-full.txt";
   const fix = "Serve /llms-full.txt: the llms.txt index followed by every page's markdown.";
@@ -147,6 +210,11 @@ export function checkLlmsFull(r) {
 // ---------------------------------------------------------------------------
 // markdown twins
 
+/**
+ * @param {string} pageUrl
+ * @param {string} html
+ * @returns {string}
+ */
 export function markdownTwinUrl(pageUrl, html) {
   for (const [tag] of stripCommentsAndCode(html).matchAll(/<link\b[^>]*>/gi)) {
     if (/type\s*=\s*["']?text\/markdown/i.test(tag) && /rel\s*=\s*["']?alternate/i.test(tag)) {
@@ -162,8 +230,14 @@ export function markdownTwinUrl(pageUrl, html) {
 // ---------------------------------------------------------------------------
 // URLs named by the site
 
+/** @type {(u: URL) => boolean} */
 const isLocal = (u) => /^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/i.test(u.hostname);
 
+/**
+ * @param {string} pageUrl
+ * @param {string} html
+ * @returns {string | null}
+ */
 function canonicalHost(pageUrl, html) {
   const tag = [...stripCommentsAndCode(html).matchAll(/<link\b[^>]*>/gi)].map(([t]) => t).find((t) => /rel\s*=\s*["']?canonical/i.test(t));
   const href = tag?.match(/href\s*=\s*["']([^"']+)["']/i)?.[1];
@@ -172,6 +246,13 @@ function canonicalHost(pageUrl, html) {
 
 // A local or preview server often names production in absolute URLs (metadataBase). Fetch those from the
 // audited origin, or the audit scores production instead of the change. Other hosts (a CDN) are left alone.
+/**
+ * @param {string} value
+ * @param {string} base
+ * @param {string} pageUrl
+ * @param {string | null} ownHost
+ * @returns {string}
+ */
 function toAudited(value, base, pageUrl, ownHost) {
   if (!URL.canParse(value, base)) return value;
   const u = new URL(value, base);
@@ -180,13 +261,21 @@ function toAudited(value, base, pageUrl, ownHost) {
   return swap ? new URL(u.pathname + u.search, site.origin).href : u.href;
 }
 
+/** @type {(r: MaybeFetched) => boolean} */
 const isMarkdown = (r) => ok(r) && /text\/markdown/i.test(header(r, "content-type")) && !isHtml(r);
 
+/**
+ * @param {MaybeFetched} dotMd
+ * @param {MaybeFetched} accept
+ * @param {string} twinUrl
+ * @returns {Check}
+ */
 export function checkMarkdownTwin(dotMd, accept, twinUrl) {
   const label = "Markdown twins (.md URL and Accept: text/markdown)";
   const fix = "Serve each page as text/markdown at <page>.md and when requested with Accept: text/markdown (add Vary: Accept); link it with <link rel=\"alternate\" type=\"text/markdown\">.";
   const a = isMarkdown(dotMd);
   const b = isMarkdown(accept);
+  /** @type {(r: MaybeFetched) => string} */
   const describe = (r) => `HTTP ${r?.status ?? 0} ${header(r, "content-type") || "no content-type"}`;
   const evidence = `${twinUrl}: ${a ? "markdown" : describe(dotMd)}; Accept: text/markdown on the page: ${b ? "markdown" : describe(accept)}`;
   return check("markdown", label, false, a && b ? "pass" : a || b ? "warn" : "fail", twinUrl, evidence, fix);
@@ -195,8 +284,19 @@ export function checkMarkdownTwin(dotMd, accept, twinUrl) {
 // ---------------------------------------------------------------------------
 // JSON-LD
 
+/**
+ * A JSON-LD node. The audited site controls it: only the shape of "@type" is assumed.
+ * @typedef {{ "@type"?: string | string[], [key: string]: unknown }} JsonLdNode
+ */
+
+/**
+ * @param {string} html
+ * @returns {{ nodes: JsonLdNode[], errors: string[] }}
+ */
 export function extractJsonLd(html) {
+  /** @type {JsonLdNode[]} */
   const nodes = [];
+  /** @type {string[]} */
   const errors = [];
   for (const [, attrs, body] of stripComments(html).matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
     if (!/type\s*=\s*["']?application\/ld\+json/i.test(attrs)) continue;
@@ -204,7 +304,7 @@ export function extractJsonLd(html) {
       const data = JSON.parse(body.trim());
       for (const item of [data].flat()) nodes.push(...(Array.isArray(item?.["@graph"]) ? item["@graph"] : [item]));
     } catch (e) {
-      errors.push(e.message);
+      errors.push(/** @type {Error} */ (e).message);
     }
   }
   return { nodes, errors };
@@ -212,12 +312,19 @@ export function extractJsonLd(html) {
 
 const ORG_TYPES = new Set(["Organization", "Corporation", "LocalBusiness", "ProfessionalService", "OnlineBusiness", "NGO", "NewsMediaOrganization", "MedicalOrganization", "ResearchOrganization", "SportsOrganization", "CollegeOrUniversity", "Store", "Restaurant", "FoodEstablishment", "Hotel", "Dentist", "Airline", "EducationalOrganization", "GovernmentOrganization", "Person"]);
 const REQUIRED = { Organization: ["name", "url"], WebSite: ["name", "url"] };
+/** @typedef {keyof typeof REQUIRED} EntityKind */
 
-const types = (n) => [n?.["@type"]].flat().filter(Boolean);
+/** @type {(n: JsonLdNode | null | undefined) => string[]} */
+const types = (n) => /** @type {string[]} */ ([n?.["@type"]].flat().filter(Boolean));
 
-/** The top-level nodes followed by every typed entity declared inline (WebSite.publisher and the like). */
+/**
+ * The top-level nodes followed by every typed entity declared inline (WebSite.publisher and the like).
+ * @param {JsonLdNode[]} nodes
+ * @returns {JsonLdNode[]}
+ */
 function withNested(nodes) {
   const found = [...nodes];
+  /** @type {(value: unknown) => void} */
   const walk = (value) => {
     if (!value || typeof value !== "object") return;
     for (const child of Object.values(value)) {
@@ -229,6 +336,10 @@ function withNested(nodes) {
   return found;
 }
 
+/**
+ * @param {string} html
+ * @returns {Check}
+ */
 export function checkJsonLd(html) {
   const label = "JSON-LD entities";
   const fix = "Add a <script type=\"application/ld+json\"> @graph with an Organization (name, url, logo, sameAs) and a WebSite (name, url), referenced by @id from each page's WebPage.";
@@ -239,6 +350,7 @@ export function checkJsonLd(html) {
   const all = [...new Set(entities.flatMap(types))];
   const problems = [];
   // Prefer a node with the required fields: an inline stub shouldn't outrank the full entity.
+  /** @type {(kind: EntityKind, candidates: JsonLdNode[]) => JsonLdNode | undefined} */
   const best = (kind, candidates) => candidates.find((n) => REQUIRED[kind].every((k) => n[k])) ?? candidates[0];
   const orgs = entities.filter((n) => types(n).some((t) => ORG_TYPES.has(t)));
   // A Person (an article author, say) stands in only when there is no organization.
@@ -247,7 +359,7 @@ export function checkJsonLd(html) {
   const site = best("WebSite", entities.filter((n) => types(n).includes("WebSite")));
   if (!org) problems.push("no Organization (or Person) entity");
   if (!site) problems.push("no WebSite entity");
-  for (const [kind, node] of [["Organization", org], ["WebSite", site]]) {
+  for (const [kind, node] of /** @type {const} */ ([["Organization", org], ["WebSite", site]])) {
     const missing = node ? REQUIRED[kind].filter((k) => !node[k]) : [];
     if (missing.length) problems.push(`${kind} missing ${missing.join(", ")}`);
   }
@@ -265,8 +377,14 @@ const BOT_PREFIX = /^(?!(?:max-snippet|max-image-preview|max-video-preview|unava
 
 // "fail" for a noindex aimed at every bot or Googlebot; "warn" when it only follows another bot's directives,
 // because fetch joins repeated headers with commas and it may have been a separate header for every bot.
+/**
+ * @param {string} value
+ * @returns {"pass" | "warn" | "fail"}
+ */
 function headerNoindex(value) {
+  /** @type {string | null} */
   let bot = null;
+  /** @type {"pass" | "warn"} */
   let verdict = "pass";
   for (const part of value.split(",").map((v) => v.trim())) {
     const prefix = part.match(BOT_PREFIX);
@@ -278,8 +396,13 @@ function headerNoindex(value) {
   return verdict;
 }
 
+/**
+ * @param {Fetched} r
+ * @returns {Check}
+ */
 export function checkNoindex(r) {
   const label = "No noindex on the page";
+  /** @type {(value: string) => boolean} */
   const blocksIndex = (value) => value.split(",").some((v) => NOINDEX.test(v.trim()));
   const metas = [...stripCommentsAndCode(r.body ?? "").matchAll(/<meta\b[^>]*>/gi)]
     .map(([t]) => t)
@@ -291,6 +414,10 @@ export function checkNoindex(r) {
   return check("noindex", label, true, status, r.url, found.length ? `Found ${found.join(" and ")}` : (unclear ?? "No noindex meta tag or X-Robots-Tag header"), "Remove noindex from public pages (keep it only on private or duplicate URLs).");
 }
 
+/**
+ * @param {string} html
+ * @returns {Check}
+ */
 export function checkVisibleText(html) {
   const label = "Content readable without JavaScript";
   const markup = stripCommentsAndCode(html);
@@ -312,6 +439,11 @@ export function checkVisibleText(html) {
 // ---------------------------------------------------------------------------
 // sitemap
 
+/**
+ * @param {MaybeFetched} r
+ * @param {string} url
+ * @returns {Check}
+ */
 export function checkSitemap(r, url) {
   const label = "sitemap.xml with lastmod";
   const fix = "Serve /sitemap.xml listing every public page with <lastmod>, and reference it from robots.txt.";
@@ -326,7 +458,21 @@ export function checkSitemap(r, url) {
 // ---------------------------------------------------------------------------
 // MCP (optional)
 
+/** @typedef {{ serverInfo?: { name?: unknown, version?: unknown }, tools?: unknown, nextCursor?: unknown }} RpcResult */
+/**
+ * A JSON-RPC 2.0 message from the audited server: only `jsonrpc` is checked, the rest is untrusted.
+ * @typedef {object} RpcMessage
+ * @property {"2.0"} jsonrpc
+ * @property {{ message?: unknown }} [error]
+ * @property {RpcResult} [result]
+ */
+
+/**
+ * @param {string | null | undefined} body
+ * @returns {RpcMessage | null}
+ */
 export function parseRpc(body) {
+  /** @type {(s: string) => RpcMessage | null} */
   const tryParse = (s) => {
     try {
       const v = JSON.parse(s);
@@ -341,6 +487,11 @@ export function parseRpc(body) {
   return events.at(-1) ?? null;
 }
 
+/**
+ * @param {MaybeFetched} init
+ * @param {MaybeFetched} tools
+ * @returns {Check}
+ */
 export function checkMcp(init, tools) {
   const label = "MCP endpoint (optional, read-only)";
   const url = init?.url;
@@ -356,7 +507,7 @@ export function checkMcp(init, tools) {
   if (!Array.isArray(listed) || !listed.every((t) => typeof t?.name === "string"))
     return check("mcp", label, false, "warn", url, `initialize OK (${info.name ?? "unnamed"}), but tools/list returned a malformed tool list`, "Return result.tools as an array of objects, each with a string name.");
   const names = listed.map((t) => t.name);
-  const count = list.result.nextCursor ? `at least ${names.length} tools (more pages)` : `${names.length} tools`;
+  const count = /** @type {{ result: RpcResult }} */ (list).result.nextCursor ? `at least ${names.length} tools (more pages)` : `${names.length} tools`;
   const unsafe = listed.filter((t) => t.annotations?.readOnlyHint !== true || t.annotations?.destructiveHint === true).map((t) => t.name);
   // The offenders go before the full list, so a long list can't truncate them out of the report.
   const evidence = [`${info.name ?? "server"} ${info.version ?? ""}`.trim(), ...(unsafe.length ? [`not declared read-only: ${unsafe.join(", ")}`] : []), `${count}: ${names.join(", ")}`].join("; ");
@@ -367,7 +518,12 @@ export function checkMcp(init, tools) {
 // score and report
 
 const WEIGHT = { pass: 1, warn: 0.5, fail: 0 };
+/** @typedef {{ earned: number, possible: number, percent: number, ok: boolean }} Score */
 
+/**
+ * @param {Check[]} results
+ * @returns {Score}
+ */
 export function score(results) {
   let earned = 0;
   let possible = 0;
@@ -381,8 +537,14 @@ export function score(results) {
 }
 
 // Evidence and URLs quote the audited site: no forged report lines, escape codes or floods.
+/** @type {(text: string) => string} */
 const clean = (text) => String(text).replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g, " ").slice(0, 600);
 
+/**
+ * @param {string} site
+ * @param {Check[]} results
+ * @returns {string}
+ */
 export function report(site, results) {
   const s = score(results);
   const lines = [`Agent-readiness audit: ${site}`, ""];
@@ -400,8 +562,15 @@ export function report(site, results) {
 // ---------------------------------------------------------------------------
 // CLI
 
+/** @typedef {{ url: string, json: boolean, mcpPath: string }} Args */
+
+/**
+ * @param {string[]} argv
+ * @returns {Args}
+ */
 export function parseArgs(argv) {
   const usage = "Usage: node audit.mjs <url> [--json] [--mcp-path /mcp]";
+  /** @type {string | null} */
   let url = null;
   let json = false;
   let mcpPath = "/mcp";
@@ -428,6 +597,10 @@ export function parseArgs(argv) {
 }
 
 // Sitemaps are often served as .gz files, which fetch doesn't unpack. The cap is the sitemap protocol's 50 MB.
+/**
+ * @param {Buffer} bytes
+ * @returns {string}
+ */
 function decode(bytes) {
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
     try {
@@ -439,7 +612,16 @@ function decode(bytes) {
   return new TextDecoder().decode(bytes);
 }
 
-/** GETs are retried with backoff and jitter on network errors and 429; POSTs aren't, they may not be repeatable. */
+/** @typedef {{ method?: string, headers?: Record<string, string>, body?: string }} RequestOptions */
+/** @typedef {Error & { cause?: { code?: string, message?: string } }} FetchError */
+
+/**
+ * GETs are retried with backoff and jitter on network errors and 429; POSTs aren't, they may not be repeatable.
+ * @param {string} url
+ * @param {RequestOptions} [options]
+ * @param {{ retries?: number, baseMs?: number }} [backoff]
+ * @returns {Promise<Fetched>}
+ */
 export async function get(url, options = {}, { retries = 2, baseMs = 300 } = {}) {
   for (let attempt = 0; ; attempt++) {
     const res = await request(url, options);
@@ -449,18 +631,29 @@ export async function get(url, options = {}, { retries = 2, baseMs = 300 } = {})
   }
 }
 
+/**
+ * @param {string} url
+ * @param {RequestOptions} [options]
+ * @returns {Promise<Fetched>}
+ */
 async function request(url, { method = "GET", headers = {}, body } = {}) {
   try {
     const r = await fetch(url, { method, body, redirect: "follow", signal: AbortSignal.timeout(TIMEOUT_MS), headers: { "user-agent": UA, ...headers } });
     return { status: r.status, url: r.url || url, headers: Object.fromEntries(r.headers), body: decode(Buffer.from(await r.arrayBuffer())) };
   } catch (e) {
-    const reason = e.name === "TimeoutError" ? `timed out after ${TIMEOUT_MS / 1000}s` : (e.cause?.code ?? e.cause?.message ?? e.message);
+    const err = /** @type {FetchError} */ (e);
+    const reason = err.name === "TimeoutError" ? `timed out after ${TIMEOUT_MS / 1000}s` : (err.cause?.code ?? err.cause?.message ?? err.message);
     return { status: 0, url, headers: {}, body: "", error: reason };
   }
 }
 
+/**
+ * @param {string} endpoint
+ * @returns {Promise<[Fetched, Fetched | null]>}
+ */
 async function probeMcp(endpoint) {
   const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
+  /** @type {(id: number | null, method: string, params?: unknown) => string} */
   const rpc = (id, method, params) => JSON.stringify({ jsonrpc: "2.0", ...(id ? { id } : {}), method, params });
   const init = await get(endpoint, { method: "POST", headers, body: rpc(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "agent-a11y-audit", version: VERSION } }) });
   if (!parseRpc(init.body)?.result) return [init, null];
@@ -470,11 +663,17 @@ async function probeMcp(endpoint) {
   return [init, await get(endpoint, { method: "POST", headers: h, body: rpc(2, "tools/list", {}) })];
 }
 
+/**
+ * @param {string} pageUrl
+ * @param {{ mcpPath?: string }} [options]
+ * @returns {Promise<Check[]>}
+ */
 export async function audit(pageUrl, { mcpPath = "/mcp" } = {}) {
   // The page goes first: after a redirect (apex to www), probe the final origin. A 301/302 would turn the MCP POST into a GET.
   const page = await get(pageUrl, { headers: { accept: "text/html" } });
   if (page.status === 0) throw new Error(`Could not reach ${pageUrl}: ${page.error}`);
   if (page.status >= 400) throw new Error(`${pageUrl} returned HTTP ${page.status}`);
+  /** @type {(p: string) => string} */
   const at = (p) => new URL(p, new URL(page.url).origin).href;
   const [robots, llms, llmsFull, accept, [init, tools]] = await Promise.all([
     get(at("/robots.txt")),
@@ -485,6 +684,7 @@ export async function audit(pageUrl, { mcpPath = "/mcp" } = {}) {
   ]);
 
   const ownHost = canonicalHost(page.url, page.body);
+  /** @type {(value: string, base: string) => string} */
   const own = (value, base) => toAudited(value, base, page.url, ownHost);
   const twinUrl = own(markdownTwinUrl(page.url, page.body), page.url);
   const listed = ok(robots) && !isMarkupBody(robots) && parseRobots(robots.body).sitemaps[0];
@@ -497,6 +697,7 @@ export async function audit(pageUrl, { mcpPath = "/mcp" } = {}) {
   const child = loc && own(loc[1] ?? loc[2].replace(/&amp;/g, "&"), sitemapRes.url);
   if (child) [sitemap, sitemapAt] = [await get(child), child];
 
+  /** @type {(c: Check, url: string) => Check} */
   const withUrl = (c, url) => ({ ...c, url: c.url ?? url });
   return [
     checkRobots(robots),
@@ -516,7 +717,7 @@ async function main() {
   try {
     args = parseArgs(process.argv.slice(2));
   } catch (e) {
-    console.error(e.message);
+    console.error(/** @type {Error} */ (e).message);
     process.exit(2);
   }
   try {
@@ -525,7 +726,7 @@ async function main() {
     console.log(args.json ? JSON.stringify({ url: args.url, score: s, checks: results }, null, 2) : report(args.url, results));
     process.exit(s.ok ? 0 : 1);
   } catch (e) {
-    console.error(`Audit failed: ${e.message}`);
+    console.error(`Audit failed: ${/** @type {Error} */ (e).message}`);
     process.exit(1);
   }
 }

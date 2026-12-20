@@ -21,14 +21,17 @@ const SPEC_KEYS = new Set(["name", "description", "license", "compatibility", "m
 // Other agents ignore keys they don't know.
 const EXTENSION_KEYS = new Set(["disable-model-invocation"]);
 const EVAL_CASES_PER_SKILL = 3;
+/** @type {(keyof PackageJson)[]} */
 const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
 // Not part of the published repo: VCS and install folders, machine-local config.
 const SKIP = new Set([".git", "node_modules", ".worktrees", ".claude", ".mcp.json", ".DS_Store"]);
 // Saved eval results (gitignored as **/evals/results/). Only there: a plugin or skill may be named "results".
+/** @type {(dir: string, f: string) => boolean} */
 const isSavedResults = (dir, f) => f === "results" && basename(dir) === "evals";
 const MAX_SCAN_BYTES = 1_000_000;
 
 // Credential shapes that are specific enough not to match ordinary prose or code.
+/** @type {[string, RegExp][]} */
 const SECRETS = [
   ["an Anthropic API key", /sk-ant-[A-Za-z0-9_-]{20,}/],
   ["a GitHub token", /gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}/],
@@ -40,18 +43,37 @@ const SECRETS = [
 const LOCAL_PATH = /(?<![\w.-])(?:\/Users\/|\/home\/|[A-Za-z]:\\Users\\)[A-Za-z0-9._-]+/;
 const MARKETING = /xavier\.engineering/i;
 
+/** Frontmatter keys and their values, all read as strings. @typedef {Record<string, string | undefined>} Frontmatter */
+/** @typedef {{ name?: string, source?: string, description?: string }} MarketplaceEntry */
+/** @typedef {{ name?: string, owner?: { name?: string }, plugins?: MarketplaceEntry[] }} Marketplace */
+/** @typedef {{ name?: string }} PluginManifest */
+/** @typedef {Partial<Record<"dependencies" | "devDependencies" | "peerDependencies" | "optionalDependencies", Record<string, string>>>} PackageJson */
+/** @typedef {{ name: string, dir: string, file: string, text: string, userInvokedOnly: boolean }} Skill */
+
+/** @type {(root: string, path: string) => string} */
 const rel = (root, path) => relative(root, path).split(sep).join("/") || ".";
+/** @type {(path: string) => boolean} */
 const isDir = (path) => existsSync(path) && statSync(path).isDirectory();
+/** @type {(dir: string) => string[]} */
 const subdirs = (dir) => (isDir(dir) ? readdirSync(dir).filter((f) => isDir(join(dir, f))) : []);
+/** @type {(dir: string) => string[]} */
 const files = (dir) => (isDir(dir) ? readdirSync(dir).filter((f) => !isDir(join(dir, f))) : []);
+/** @type {(dir: string) => string[]} */
 const walk = (dir) => readdirSync(dir).flatMap((f) => (SKIP.has(f) || isSavedResults(dir, f) ? [] : isDir(join(dir, f)) ? walk(join(dir, f)) : [join(dir, f)]));
+/** @type {(n: number, word: string) => string} */
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** Minimal frontmatter reader: `key: value` lines between the first two `---`. */
+/**
+ * Minimal frontmatter reader: `key: value` lines between the first two `---`.
+ * @param {string} text
+ * @returns {Frontmatter | null}
+ */
 export function frontmatter(text) {
   const m = text.match(/^---\n([\s\S]*?)\n---\n/);
   if (!m) return null;
+  /** @type {Frontmatter} */
   const out = {};
+  /** @type {string | null} */
   let current = null;
   for (const line of m[1].split("\n")) {
     const kv = line.match(/^([A-Za-z][\w-]*):\s*(.*)$/);
@@ -65,7 +87,12 @@ export function frontmatter(text) {
   return out;
 }
 
-/** Spec checks for one SKILL.md. Pass `root` to report the path relative to it. */
+/**
+ * Spec checks for one SKILL.md. Pass `root` to report the path relative to it.
+ * @param {string} file
+ * @param {string} [root]
+ * @returns {string[]}
+ */
 export function checkSkill(file, root) {
   const errors = [];
   const at = root ? rel(root, file) : file;
@@ -84,20 +111,34 @@ export function checkSkill(file, root) {
   return errors;
 }
 
+/**
+ * The parsed file, or null after adding a message to `errors`. The caller names the shape it expects.
+ * @template T
+ * @param {string} file
+ * @param {string} at
+ * @param {string[]} errors
+ * @returns {T | null}
+ */
 function readJson(file, at, errors) {
   try {
     return JSON.parse(readFileSync(file, "utf8"));
   } catch (error) {
-    errors.push(`${at}: not valid JSON (${error.message})`);
+    errors.push(`${at}: not valid JSON (${/** @type {Error} */ (error).message})`);
     return null;
   }
 }
 
-/** Structure and spec checks: the marketplace, each plugin it lists and every SKILL.md. */
+/**
+ * Structure and spec checks: the marketplace, each plugin it lists and every SKILL.md.
+ * @param {string} root
+ * @returns {string[]}
+ */
 export function validateRepo(root) {
+  /** @type {string[]} */
   const errors = [];
   const mpFile = join(root, MARKETPLACE);
   if (!existsSync(mpFile)) return [`${MARKETPLACE}: not found. Run the validator from the repo root, or pass the repo root as its first argument`];
+  /** @type {Marketplace | null} */
   const mp = readJson(mpFile, MARKETPLACE, errors);
   if (!mp) return errors;
   if (!mp.name || !NAME.test(mp.name)) errors.push(`${MARKETPLACE}: marketplace name "${mp.name}" is invalid; use ${NAME_RULE}`);
@@ -113,7 +154,7 @@ export function validateRepo(root) {
     if (p.source?.startsWith("./") && basename(dir) !== p.name) errors.push(`${who}: its folder is "${basename(dir)}"; the folder, the entry name and plugin.json name must be the same. Rename one of them`);
     if (!existsSync(manifest)) errors.push(`${at}/.claude-plugin/plugin.json: not found. Create it with at least {"name": "${p.name}"}`);
     else {
-      const name = readJson(manifest, `${at}/.claude-plugin/plugin.json`, errors)?.name;
+      const name = /** @type {PluginManifest | null} */ (readJson(manifest, `${at}/.claude-plugin/plugin.json`, errors))?.name;
       if (name !== undefined && name !== p.name) errors.push(`${at}/.claude-plugin/plugin.json: name "${name}" must equal the marketplace entry name "${p.name}"; change one of them`);
     }
     if (!existsSync(join(dir, "README.md"))) errors.push(`${at}/README.md: README.md is required. Say what the skill does, how to install it, and show an example run`);
@@ -128,13 +169,24 @@ export function validateRepo(root) {
   return errors;
 }
 
-/** Folders under `evals/` that hold a prompt.md, at any depth (`evals/<case>/` or `evals/<skill>/<case>/`). */
+/**
+ * Folders under `evals/` that hold a prompt.md, at any depth (`evals/<case>/` or `evals/<skill>/<case>/`).
+ * @param {string} evalsDir
+ * @returns {string[]}
+ */
 function evalCases(evalsDir) {
   if (!isDir(evalsDir)) return [];
   return walk(evalsDir).filter((f) => basename(f) === "prompt.md").map(dirname);
 }
 
-/** Missing graders in `cases`, and whether one of them checks that `skill` fires. */
+/**
+ * Missing graders in `cases`, and whether one of them checks that `skill` fires.
+ * @param {string} root
+ * @param {string} at
+ * @param {string[]} cases
+ * @param {Skill} skill
+ * @returns {string[]}
+ */
 function checkCases(root, at, cases, skill) {
   const errors = [];
   const graders = [];
@@ -151,9 +203,14 @@ function checkCases(root, at, cases, skill) {
 /**
  * A plugin with one skill keeps its cases anywhere under `evals/`. A plugin that groups
  * several keeps each skill's cases in `evals/<skill>/`, and each skill is counted on its own.
+ * @param {string} root
+ * @param {string} pluginDir
+ * @param {Skill[]} skills
+ * @returns {string[]}
  */
 function checkEvals(root, pluginDir, skills) {
   const evals = `${rel(root, pluginDir)}/evals`;
+  /** @type {(at: string, found: number) => string} */
   const short = (at, found) => `${at}: ${plural(found, "eval case")} found, need at least ${EVAL_CASES_PER_SKILL}. Add ${at}/<case>/prompt.md with graders in ${at}/<case>/graders/*.md`;
   if (skills.length <= 1) {
     const cases = evalCases(join(pluginDir, "evals"));
@@ -166,7 +223,13 @@ function checkEvals(root, pluginDir, skills) {
   });
 }
 
+/**
+ * @param {string} root
+ * @param {string} pluginDir
+ * @returns {string[]}
+ */
 function checkPlugin(root, pluginDir) {
+  /** @type {string[]} */
   const errors = [];
   const skills = subdirs(join(pluginDir, "skills"))
     .filter((s) => existsSync(join(pluginDir, "skills", s, "SKILL.md")))
@@ -188,13 +251,19 @@ function checkPlugin(root, pluginDir) {
   return errors;
 }
 
+/**
+ * @param {string} root
+ * @returns {string[]}
+ */
 function checkScriptsAndDependencies(root) {
+  /** @type {string[]} */
   const errors = [];
   for (const f of files(join(root, "scripts")).filter((f) => f.endsWith(".mjs"))) {
     const testFile = `scripts/test/${f.replace(/\.mjs$/, ".test.mjs")}`;
     if (!existsSync(join(root, testFile))) errors.push(`scripts/${f}: no test. Add ${testFile} (node:test)`);
   }
   const pkgFile = join(root, "package.json");
+  /** @type {PackageJson | null} */
   const pkg = existsSync(pkgFile) ? readJson(pkgFile, "package.json", errors) : null;
   for (const field of DEPENDENCY_FIELDS) {
     const names = Object.keys(pkg?.[field] ?? {});
@@ -203,8 +272,13 @@ function checkScriptsAndDependencies(root) {
   return errors;
 }
 
-/** Secrets anywhere, and home-directory paths outside test folders (tests may use synthetic ones). */
+/**
+ * Secrets anywhere, and home-directory paths outside test folders (tests may use synthetic ones).
+ * @param {string} root
+ * @returns {string[]}
+ */
 function checkContent(root) {
+  /** @type {string[]} */
   const errors = [];
   for (const file of walk(root)) {
     if (statSync(file).size > MAX_SCAN_BYTES) continue;
@@ -221,13 +295,21 @@ function checkContent(root) {
   return errors;
 }
 
-/** Contribution rules that can be checked mechanically (marked "auto" in CONTRIBUTING.md). */
+/**
+ * Contribution rules that can be checked mechanically (marked "auto" in CONTRIBUTING.md).
+ * @param {string} root
+ * @returns {string[]}
+ */
 export function checkRules(root) {
   const pluginsDir = join(root, "plugins");
   return [...subdirs(pluginsDir).flatMap((d) => checkPlugin(root, join(pluginsDir, d))), ...checkScriptsAndDependencies(root), ...checkContent(root)];
 }
 
-/** `file:line` of every scaffold placeholder left in the plugins, the README and the marketplace. */
+/**
+ * `file:line` of every scaffold placeholder left in the plugins, the README and the marketplace.
+ * @param {string} root
+ * @returns {string[]}
+ */
 export function findTodos(root) {
   const pluginsDir = join(root, "plugins");
   const candidates = [...(isDir(pluginsDir) ? walk(pluginsDir) : []), join(root, "README.md"), join(root, MARKETPLACE)];
