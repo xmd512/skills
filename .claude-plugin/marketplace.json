@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
   "name": "xavier-engineering",
-  "description": "Agent skills from xavier.engineering: delivery loops, agent-ready sites, MCP gateways and AI spend governance.",
+  "description": "Agent skills from xavier.engineering: delivery loops, agent-ready sites, MCP gateways, AI spend governance and compliance checklists.",
   "owner": {
     "name": "xavier.engineering",
     "url": "https://xavier.engineering"
@@ -79,6 +79,23 @@
         "code-review",
         "pull-requests",
         "merge"
+      ]
+    },
+    {
+      "name": "compliance",
+      "source": "./plugins/compliance",
+      "description": "Seven read-only checklist reviews: privacy policy versus code, terms of service versus checkout, WCAG 2.2 AA accessibility, GDPR, cookie consent, email rules and AI disclosures. Evidence-backed findings with file and line. Not legal advice.",
+      "category": "compliance",
+      "keywords": [
+        "compliance",
+        "privacy-policy",
+        "terms-of-service",
+        "accessibility",
+        "wcag",
+        "gdpr",
+        "cookie-consent",
+        "email",
+        "ai-disclosure"
       ]
     }
   ]

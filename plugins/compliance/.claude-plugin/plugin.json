@@ -1,0 +1,10 @@
+{
+  "name": "compliance",
+  "version": "0.1.0",
+  "description": "Seven read-only checklist reviews for the compliance work that gets forgotten: privacy policy versus code, terms of service versus checkout, WCAG 2.2 AA accessibility, GDPR, cookie consent, email rules and AI disclosures. Evidence-backed findings with file and line. Not legal advice.",
+  "author": { "name": "xavier.engineering", "url": "https://xavier.engineering" },
+  "homepage": "https://xavier.engineering/skills",
+  "repository": "https://github.com/xmd512/skills",
+  "license": "MIT",
+  "keywords": ["compliance", "privacy-policy", "terms-of-service", "accessibility", "wcag", "gdpr", "cookie-consent", "email", "can-spam", "ai-disclosure"]
+}

@@ -1,7 +1,7 @@
 # CLAUDE.md: xavier.engineering skills
 
 ## What this is
-A Claude Code plugin marketplace (`.claude-plugin/marketplace.json`, name `xavier-engineering`). Each skill ships as its own plugin under `plugins/<skill>/` so people install only what they need.
+A Claude Code plugin marketplace (`.claude-plugin/marketplace.json`, name `xavier-engineering`). Each skill ships as its own plugin under `plugins/<skill>/` so people install only what they need. One exception: `plugins/compliance/` groups seven related checklist skills (`skills/<skill>/`, evals in `evals/<skill>/<case>/`).
 
 ## Stack
 Node 22 (scripts only, no dependencies). Claude Code ≥ 2.1.269 for `claude plugin eval`.
