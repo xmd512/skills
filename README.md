@@ -1,6 +1,8 @@
 # xavier.engineering skills
 
-Free, open-source agent skills from [xavier.engineering](https://xavier.engineering), an AI engineering firm. Each skill packages a way of working we use with clients, written to the open [Agent Skills](https://agentskills.io) format so it works in Claude Code and other agents that read `SKILL.md`.
+Free, open-source agent skills from [xavier.engineering](https://xavier.engineering), an AI engineering firm.
+
+Each skill packages a way of working we use with clients, written to the open [Agent Skills](https://agentskills.io) format so it works in Claude Code and other agents that read `SKILL.md`.
 
 ## Install (Claude Code)
 
