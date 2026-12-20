@@ -49,7 +49,7 @@ PRs not stacked on each other can be reviewed in parallel (at most 3). One subag
 3. **From inside the worktree**, run `code-review` with `medium --fix --comment <number>`. `--fix` writes to whatever directory the review runs in, and a subagent starts in the session's checkout: for the session's repo give the subagent `isolation: "worktree"`; for another repo review with `--comment` only and fix by absolute path in its worktree. Afterwards confirm the user's checkout is unchanged.
 4. For each fixed bug add a test that fails without the fix. Run the repo's own checks. Commit, push, reply `Fixed in <sha>` and resolve that thread.
 5. A nit you won't fix: say why and resolve. A finding that needs the user's judgement (product, security trade-off, scope): leave the thread **open** with the exact question.
-6. Repeat from step 3 until a round finds nothing important, at most 3 rounds. Record the head sha that round reviewed.
+6. Repeat from step 3 until a round finds nothing important, at most 3 full rounds. If round 3 still finds something important, fix it with tests, then have a reviewer check **only those fixes**; if that check is clean it counts as the last round. List remaining nits in the report instead of chasing them. Record the head sha the last round or check covered.
 
 ## 4. Merge, one at a time, in plan order
 
