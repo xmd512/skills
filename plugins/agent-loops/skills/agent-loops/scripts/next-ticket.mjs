@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-// Picks the next workable ticket from a board export. Pure functions + a tiny
-// CLI so the same rules drive run mode, the headless runner and the tests.
+// Picks the next workable ticket (or a parallel-safe batch) from a board
+// export. Pure functions + a tiny CLI so the same rules drive run mode, the
+// headless runner and the tests.
 //
-//   gh project item-list <n> --owner <o> --format json --limit 500 > board.json
-//   node next-ticket.mjs board.json [--parallel 3] [--config .agent-loops.json] [--json]
+//   gh project item-list <n> --owner <o> --format json --limit 5000 > board.json
+//   node next-ticket.mjs board.json [--repo owner/name] [--parallel 3]
+//        [--config .agent-loops.json] [--exclude 12,14] [--json]
 
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -16,7 +18,10 @@ export const DEFAULT_STATES = {
   inProduction: "In Production",
 };
 
-/** "Depends on: #12, #14" (or "none") anywhere in the body → [12, 14]. Epic refs like "#26 (repo …)" count too. */
+const USAGE =
+  "usage: next-ticket.mjs <board.json> [--repo owner/name] [--parallel N] [--config .agent-loops.json] [--exclude 12,14] [--json]";
+
+/** "Depends on: #12, #14" (or "none") anywhere in the body → [12, 14]. */
 export function dependencies(body = "") {
   const line = body.split("\n").find((l) => /\*{0,2}depends on:?\*{0,2}/i.test(l));
   if (!line) return [];
@@ -50,32 +55,46 @@ export function touches(body = "") {
 
 const overlaps = (a, b) => a.some((x) => b.some((y) => x.startsWith(y) || y.startsWith(x)));
 
-/** Normalise `gh project item-list --format json` (or an already-normal list). */
-export function normalise(exported) {
+/**
+ * Normalise `gh project item-list --format json` (or an already-normal list).
+ * gh keys field values by the lowercased field name, so a status field called
+ * "Stage" arrives as `stage`.
+ */
+export function normalise(exported, { statusField = "Status" } = {}) {
   const items = Array.isArray(exported) ? exported : (exported.items ?? []);
+  const key = statusField.toLowerCase();
   return items.map((i) => ({
     id: i.id,
     number: i.number ?? i.content?.number ?? null,
+    repo: i.repo ?? i.content?.repository ?? null,
     title: i.title ?? i.content?.title ?? "",
     url: i.url ?? i.content?.url ?? null,
     type: i.type ?? i.content?.type ?? "Issue",
-    status: i.status ?? null,
+    status: i[key] ?? i.status ?? null,
     labels: i.labels ?? [],
     body: i.body ?? i.content?.body ?? "",
   }));
 }
 
+const keyOf = (repo, number) => `${repo ?? ""}#${number}`;
+
 /**
  * Board order is priority order. A ticket is workable when it's in Backlog, is
- * an issue (not a PR or draft), isn't an epic, owes no inputs, and every
- * dependency on this board is Done or In Production.
+ * an issue (not a PR or draft), belongs to `repo` (if given), isn't an epic or
+ * excluded, owes no inputs, and every dependency on this board (same repo) is
+ * Done or In Production.
  */
-export function pickNext(items, { states = DEFAULT_STATES, skipLabels = ["epic"] } = {}) {
-  const byNumber = new Map(items.filter((i) => i.number != null).map((i) => [i.number, i]));
+export function pickNext(items, { states = DEFAULT_STATES, skipLabels = ["epic"], repo = null, exclude = [] } = {}) {
+  const byKey = new Map(items.filter((i) => i.number != null).map((i) => [keyOf(i.repo, i.number), i]));
   const finished = new Set([states.done, states.inProduction]);
   const skipped = [];
   for (const item of items) {
     if (item.status !== states.backlog || item.type !== "Issue") continue;
+    if (repo && item.repo && item.repo !== repo) continue;
+    if (exclude.includes(item.number)) {
+      skipped.push({ number: item.number, reason: "failed twice in earlier runs" });
+      continue;
+    }
     if (item.labels.some((l) => skipLabels.includes(String(l).toLowerCase()))) {
       skipped.push({ number: item.number, reason: "epic" });
       continue;
@@ -85,7 +104,10 @@ export function pickNext(items, { states = DEFAULT_STATES, skipLabels = ["epic"]
       skipped.push({ number: item.number, reason: `needs input: ${inputs.join("; ")}` });
       continue;
     }
-    const open = dependencies(item.body).filter((n) => byNumber.has(n) && !finished.has(byNumber.get(n).status));
+    const open = dependencies(item.body).filter((n) => {
+      const dep = byKey.get(keyOf(item.repo, n));
+      return dep && !finished.has(dep.status);
+    });
     if (open.length) {
       skipped.push({ number: item.number, reason: `waiting on ${open.map((n) => `#${n}`).join(", ")}` });
       continue;
@@ -121,26 +143,63 @@ export function pickBatch(items, n, opts = {}) {
   return { batch, skipped };
 }
 
+function fail(message, code = 1) {
+  console.error(message);
+  process.exit(code);
+}
+
+function readJson(path, what) {
+  let text;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch {
+    fail(`Can't read ${what} at ${path}.`);
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    fail(`${what} at ${path} is not valid JSON.`);
+  }
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  const file = args.find((a) => !a.startsWith("--"));
-  if (!file) {
-    console.error("usage: next-ticket.mjs <board.json> [--config .agent-loops.json] [--json]");
-    process.exit(2);
+  const valueOf = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
+  const flagsWithValues = new Set(["--repo", "--parallel", "--config", "--exclude"]);
+  const file = args.find((a, i) => !a.startsWith("--") && !flagsWithValues.has(args[i - 1]));
+  if (!file) fail(USAGE, 2);
+
+  let n = 1;
+  if (args.includes("--parallel")) {
+    n = Number(valueOf("--parallel"));
+    if (!Number.isInteger(n) || n < 1) fail("--parallel needs a positive integer, e.g. --parallel 3", 2);
   }
-  const cfgPath = args.includes("--config") ? args[args.indexOf("--config") + 1] : ".agent-loops.json";
-  const cfg = existsSync(cfgPath) ? JSON.parse(readFileSync(cfgPath, "utf8")) : {};
-  const opts = { states: { ...DEFAULT_STATES, ...(cfg.states ?? {}) }, skipLabels: cfg.skipLabels ?? ["epic"] };
-  const items = normalise(JSON.parse(readFileSync(file, "utf8")));
-  const n = args.includes("--parallel") ? Math.max(1, Number(args[args.indexOf("--parallel") + 1]) || 1) : 1;
+  const cfgPath = valueOf("--config") ?? ".agent-loops.json";
+  const cfg = existsSync(cfgPath) ? readJson(cfgPath, "Config") : {};
+  const exclude = (valueOf("--exclude") ?? "")
+    .split(",")
+    .map(Number)
+    .filter((x) => Number.isInteger(x) && x > 0);
+
+  const items = normalise(readJson(file, "Board export"), { statusField: cfg.statusField ?? "Status" });
+  const opts = {
+    states: { ...DEFAULT_STATES, ...(cfg.states ?? {}) },
+    skipLabels: cfg.skipLabels ?? ["epic"],
+    repo: valueOf("--repo") ?? null,
+    exclude,
+  };
   const { batch, skipped } = pickBatch(items, n, opts);
   const next = batch[0] ?? null;
+  const backlog = items.filter((i) => i.status === opts.states.backlog && (!opts.repo || !i.repo || i.repo === opts.repo));
+
   if (args.includes("--json")) {
-    const brief = (t) => ({ number: t.number, title: t.title, url: t.url });
+    const brief = (t) => ({ number: t.number, title: t.title, url: t.url, repo: t.repo });
     console.log(JSON.stringify({ next: next && brief(next), batch: batch.map(brief), skipped }));
   } else {
     for (const s of skipped) console.error(`skip #${s.number}: ${s.reason}`);
-    console.log(next ? `#${next.number} ${next.title}${next.url ? ` ${next.url}` : ""}` : "Nothing workable: every Backlog ticket needs input, waits on another ticket, or is an epic.");
+    if (next) console.log(batch.map((t) => `#${t.number} ${t.title}${t.url ? ` ${t.url}` : ""}`).join("\n"));
+    else if (backlog.length === 0) console.log(`Nothing workable: no Backlog tickets ("${opts.states.backlog}").`);
+    else console.log("Nothing workable: every Backlog ticket needs input, waits on another ticket, failed twice, or is an epic.");
   }
   process.exit(next ? 0 : 3);
 }

@@ -14,8 +14,8 @@ export function isProductionSuccess(event) {
 }
 
 /** @param {{ itemId: string; number: number; status: string | null }[]} items */
-export function movesFor(items) {
-  return items.filter((i) => i.status === "Done").map(({ itemId, number }) => ({ itemId, number }));
+export function movesFor(items, doneStatus = "Done") {
+  return items.filter((i) => i.status === doneStatus).map(({ itemId, number }) => ({ itemId, number }));
 }
 
 /**
@@ -42,13 +42,13 @@ export async function run(event, gh) {
   const numbers = new Set(prs);
   for (const pr of prs) for (const issue of await gh.closingIssues(pr)) numbers.add(issue);
 
-  const moves = movesFor(await gh.projectItems([...numbers]));
+  const moves = movesFor(await gh.projectItems([...numbers]), gh.doneStatus ?? "Done");
   for (const m of moves) await gh.setInProduction(m.itemId);
   return { skipped: false, moved: moves.map((m) => m.number) };
 }
 
 /** Real GitHub client: REST for deployments/commits, GraphQL for the Project. */
-export function makeGitHub({ token, owner, repo, projectId, statusFieldId, inProductionOptionId }) {
+export function makeGitHub({ token, owner, repo, projectId, statusFieldId, inProductionOptionId, statusFieldName = "Status", doneStatus = "Done" }) {
   const headers = { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" };
   const rest = async (path) => {
     const res = await fetch(`https://api.github.com${path}`, { headers });
@@ -63,6 +63,7 @@ export function makeGitHub({ token, owner, repo, projectId, statusFieldId, inPro
   };
 
   return {
+    doneStatus,
     async previousProductionSha(current) {
       // Query the environment exactly as Vercel named it, and page past runs of
       // failed or same-sha deploys so the real previous release is found.
@@ -107,11 +108,11 @@ export function makeGitHub({ token, owner, repo, projectId, statusFieldId, inPro
       const items = [];
       for (const number of numbers) {
         const data = await graphql(
-          `query($owner:String!,$repo:String!,$n:Int!){repository(owner:$owner,name:$repo){issueOrPullRequest(number:$n){
-            ... on Issue { projectItems(first:10){nodes{id project{id} fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}}}} }
-            ... on PullRequest { projectItems(first:10){nodes{id project{id} fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}}}} }
+          `query($owner:String!,$repo:String!,$n:Int!,$field:String!){repository(owner:$owner,name:$repo){issueOrPullRequest(number:$n){
+            ... on Issue { projectItems(first:10){nodes{id project{id} fieldValueByName(name:$field){... on ProjectV2ItemFieldSingleSelectValue{name}}}} }
+            ... on PullRequest { projectItems(first:10){nodes{id project{id} fieldValueByName(name:$field){... on ProjectV2ItemFieldSingleSelectValue{name}}}} }
           }}}`,
-          { owner, repo, n: number },
+          { owner, repo, n: number, field: statusFieldName },
         );
         for (const node of data.repository.issueOrPullRequest?.projectItems.nodes ?? []) {
           if (node.project.id === projectId) items.push({ itemId: node.id, number, status: node.fieldValueByName?.name ?? null });
@@ -146,6 +147,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     projectId: process.env.PROJECT_ID,
     statusFieldId: process.env.STATUS_FIELD_ID,
     inProductionOptionId: process.env.IN_PRODUCTION_OPTION_ID,
+    statusFieldName: process.env.STATUS_FIELD_NAME || "Status",
+    doneStatus: process.env.DONE_STATUS || "Done",
   });
   const res = await run(event, gh);
   console.log(res.skipped ? "Not a successful Production deployment; nothing to do." : `Moved to In Production: ${res.moved.map((n) => `#${n}`).join(", ") || "none"}`);

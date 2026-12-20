@@ -74,7 +74,7 @@ See [references/parallelism.md](references/parallelism.md). In short:
 To run unattended: `/loop` in a session; `scripts/agent-loop.sh` (one ticket per run, a fresh `claude -p` per phase); `--parallel N` (worktree sessions); `--cloud` (cloud sessions); or a scheduled cloud run. See [references/run-mode.md](references/run-mode.md).
 
 ## Guard rails
-- **Never merge, deploy or force-push.** The runner denies `gh pr merge` at the tool level.
+- **Never merge, deploy or force-push.** The runner denies the common commands for these, but prefix rules can't catch every variant. **Branch protection** on the default branch (required review), plus a token without admin rights, is the real guard. Set both up.
 - Never invent facts, labels, metrics or legal text. Ask on the ticket.
 - Confirm before anything outward-facing that isn't in the loop (emails, posts, new repos).
 - Keep each PR focused on one ticket.

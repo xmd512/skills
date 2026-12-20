@@ -31,3 +31,5 @@ jobs:
           PROJECT_ID: ${{ vars.PROJECT_ID }}          # PVT_… from `gh project view <n> --owner <o> --format json --jq .id`
           STATUS_FIELD_ID: ${{ vars.STATUS_FIELD_ID }}  # from `gh project field-list`
           IN_PRODUCTION_OPTION_ID: ${{ vars.IN_PRODUCTION_OPTION_ID }}
+          STATUS_FIELD_NAME: ${{ vars.STATUS_FIELD_NAME || 'Status' }}   # your board's status field
+          DONE_STATUS: ${{ vars.DONE_STATUS || 'Done' }}               # your board's done column

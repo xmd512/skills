@@ -3,12 +3,12 @@
 "Run agent-loops on <board URL> for <repo>" means: keep picking the next workable ticket and take it through the phases until nothing is workable or the budget runs out.
 
 ## Picking tickets
-`scripts/next-ticket.mjs <board.json> [--parallel N] [--json]` reads a board export (`gh project item-list <n> --owner <o> --format json --limit 500`).
+`scripts/next-ticket.mjs <board.json> [--repo owner/name] [--parallel N] [--exclude 12,14] [--config .agent-loops.json] [--json]` reads a board export (`gh project item-list <n> --owner <o> --format json --limit 5000`).
 - **Workable:** in the Backlog column, an issue (not a PR or draft), not an epic, no unchecked boxes under "Inputs required", and every `Depends on:` ticket that's on this board is Done or In Production.
 - **Order:** board order is priority.
 - **`--parallel N`:** up to N workable tickets with no dependencies among them and non-overlapping `Touches:` lines.
 - **Exit codes:** 0 picked · 3 nothing workable. Skipped tickets and their reasons go to stderr.
-- Column names come from `.agent-loops.json` (`states`), so "To Do" / "Doing" / "Shipped" boards work too.
+- Column names come from `.agent-loops.json` (`states`, plus `statusField` if the field isn't called "Status"), so "To Do" / "Doing" / "Shipped" boards work too. The runner always passes the repo-root config.
 
 For other planners, export the board to the same normal shape (`[{ number, title, url, type, status, labels, body }]`) with the planner's API (see `planners/`), then run the same script.
 
@@ -22,15 +22,22 @@ For other planners, export the board to the same normal shape (`[{ number, title
 | Scheduled cloud run | `/schedule` a cloud task with the `/loop` prompt (e.g. weekdays 7am) | A standing nightly backlog burn-down | Results arrive as PRs and card moves; check them each morning |
 
 
+## Exit codes and failures
+`0` ticket done (QA passed) · `3` nothing workable · `4` ticket didn't finish (blocked, no PR, or QA failed twice) · `1` error · `2` usage. `while agent-loop.sh …; do :; done` stops at the first non-zero exit.
+
+Each unfinished run is recorded in `.git/agent-loops-failures`, a local file that's never committed. After **two**, the runner comments on the ticket, moves it to Blocked (when `.agent-loops.json` has the board IDs), and the picker skips it. If QA returns `BACK TO ENGINEERING`, the Engineer gets one fix round on the same PR before that counts as a failure.
+
 ## Guard rails (built into the runner)
-- `--disallowedTools` denies `gh pr merge`, force-pushes, repo deletion and production deploys at the tool level, not just in the prompt.
+- `--allowedTools` grants only file tools plus `git`, `gh`, package managers, `node` and `curl`, so headless phases can work without prompts.
+- `--disallowedTools` denies the common merge, force-push, push-to-default-branch, repo-delete and deploy commands. Deny wins over allow. Prefix rules can't catch every variant (`gh api` calls, scripts), so **branch protection plus a non-admin token is the real guard**.
+- `--cloud` sessions use the cloud environment's own permission settings; the local deny list doesn't travel. Keep branch protection on.
+- Boards with 5,000+ items stop the runner (dependencies could be cut off); archive finished items.
+- Multi-repo boards: only tickets from `--repo` are picked, and `Depends on: #n` resolves within the same repo.
 - `--max-budget-usd` per phase (default 5).
-- If no PR appears after the Engineer phase, the runner stops for that ticket. The ticket is usually Blocked with a comment.
-- Two failures on one ticket: move it to Blocked with the failure output and move on.
 - Every run ends with the cards moved and the PRs opened.
 
 ## Example (dry run)
 ```text
 $ scripts/agent-loop.sh --project 1 --owner xmd512 --repo xmd512/xavier.engineering --dry-run
-Next ticket: https://github.com/xmd512/xavier.engineering/issues/32
+Next ticket: https://github.com/xmd512/xavier.engineering/issues/10
 ```

@@ -85,3 +85,72 @@ test("a ticket without Touches only runs alone", () => {
   const items2 = normalise({ items: [item(2, "Backlog", { touch: "docs" }), item(1, "Backlog")] });
   assert.deepEqual(pickBatch(items2, 3).batch.map((t) => t.number), [2]);
 });
+
+// ── review + QA fixes ─────────────────────────────────────────
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const cli = join(dirname(fileURLToPath(import.meta.url)), "..", "next-ticket.mjs");
+const run = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
+const tmp = (name, text) => {
+  const f = join(mkdtempSync(join(tmpdir(), "nt-")), name);
+  writeFileSync(f, text);
+  return f;
+};
+const repoItem = (repo, number, status, extra = {}) => ({ ...item(number, status, extra), content: { ...item(number, status, extra).content, repository: repo } });
+
+test("multi-repo boards: only the given repo's tickets are picked, and dependencies resolve within that repo", () => {
+  const items = normalise({
+    items: [
+      repoItem("acme/lib", 5, "Backlog"),
+      repoItem("acme/web", 6, "Backlog", { deps: "#5" }),
+      repoItem("acme/web", 5, "In Progress"),
+    ],
+  });
+  const { next, skipped } = pickNext(items, { repo: "acme/web" });
+  assert.equal(next, null);
+  assert.match(skipped[0].reason, /#5/);
+  assert.equal(pickNext(items, { repo: "acme/lib" }).next.number, 5);
+});
+
+test("a status field with a custom name is read via statusField", () => {
+  const raw = { items: [{ ...item(1, null), stage: "Backlog" }] };
+  assert.equal(pickNext(normalise(raw, { statusField: "Stage" })).next.number, 1);
+});
+
+test("tickets that failed twice are skipped", () => {
+  const { next, skipped } = pickNext(normalise({ items: [item(1, "Backlog"), item(2, "Backlog")] }), { exclude: [1] });
+  assert.equal(next.number, 2);
+  assert.match(skipped[0].reason, /failed/);
+});
+
+test("CLI: missing or invalid board file gives a clear error, not a stack trace", () => {
+  const missing = run("/nonexistent/board.json");
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /can't read/i);
+  assert.doesNotMatch(missing.stderr, /at .*\(node:/);
+  const bad = run(tmp("bad.json", "not json"));
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /not valid JSON/i);
+});
+
+test("CLI: --parallel must be a positive integer", () => {
+  const r = run(tmp("b.json", '{"items":[]}'), "--parallel", "abc");
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /--parallel/);
+});
+
+test("CLI: an empty board says so", () => {
+  const r = run(tmp("b.json", '{"items":[]}'));
+  assert.equal(r.status, 3);
+  assert.match(r.stdout, /no Backlog tickets/i);
+});
+
+test("CLI: usage lists every option", () => {
+  const r = run();
+  assert.equal(r.status, 2);
+  for (const flag of ["--parallel", "--repo", "--config", "--exclude", "--json"]) assert.match(r.stderr, new RegExp(flag));
+});

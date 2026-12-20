@@ -29,7 +29,7 @@ claude plugin install agent-loops@xavier-engineering
 ## Example run (dry run against a real board)
 ```text
 $ scripts/agent-loop.sh --project 1 --owner xmd512 --repo xmd512/xavier.engineering --dry-run
-Next ticket: https://github.com/xmd512/xavier.engineering/issues/7
+Next ticket: https://github.com/xmd512/xavier.engineering/issues/10
 ```
 
 ## What's inside
