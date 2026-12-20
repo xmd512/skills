@@ -168,13 +168,19 @@ last_pr_url() { grep -E "^[^[:alnum:]]*https://github.com/$repo/pull/[0-9]+[^[:a
 # The last line that starts with a verdict, whatever follows it.
 last_verdict() { grep -E "^[^[:alnum:]]*(Verdict:[^[:alnum:]]*)?(QA PASSED|BACK TO ENGINEERING)" "$log" | tail -1; }
 
-phase "Staff Engineer" "Phase 2 for ticket $url. Start only from the ticket. When the PR is open, print its URL alone on the last line. If the ticket is blocked, print BLOCKED: <reason> on the last line." || true
+# An earlier run may have opened a PR already; find it by its closing link, not by text search.
+open_pr="$(gh pr list --repo "$repo" --state open --json url,closingIssuesReferences --jq ".[] | select(any(.closingIssuesReferences[]; (.url | ascii_downcase) == (\"$url\" | ascii_downcase))) | .url" | head -1 || true)"
+resume=""
+[ -n "$open_pr" ] && resume="Continue on $open_pr (its branch and review comments); don't open a new PR."
+
+phase "Staff Engineer" "Phase 2 for ticket $url. Start only from the ticket. $resume When the PR is open, print its URL alone on the last line. If the ticket is blocked, print BLOCKED: <reason> on the last line." || true
 if grep -Eq "^[^[:alnum:]]*BLOCKED:" "$log"; then # needs a human, so no retry
   echo "#$ticket is blocked." >&2
   move_card "$ticket" blocked || true
   exit 4
 fi
 pr="$(last_pr_url || true)"
+pr="${pr:-$open_pr}"
 if [ -z "$pr" ]; then
   reason="$(tail -1 "$log")"
   echo "No PR for #$ticket: $reason" >&2

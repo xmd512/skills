@@ -25,6 +25,7 @@ const role = /You are the (Staff Engineer|Principal Reviewer|Staff QA Tester)/.e
 if (role === "Staff Engineer") console.log(process.env.ENGINEER_OUTPUT ?? "https://github.com/o/r/pull/2");
 if (role === "Principal Reviewer") { console.log("reviewed"); process.exit(Number(process.env.REVIEWER_EXIT ?? 0)); }
 if (role === "Staff QA Tester") console.log(process.env.QA_OUTPUT ?? "QA PASSED");
+if (process.env.PROMPT_LOG) require("fs").appendFileSync(process.env.PROMPT_LOG, prompt + "\\n");
 if (process.env.ALLOW_LOG) require("fs").appendFileSync(process.env.ALLOW_LOG, args[args.indexOf("--allowedTools") + 1] + "\\n");
 `;
 
@@ -35,14 +36,14 @@ function repoDir() {
 }
 
 function runTicket(env = {}, args = [], dir = repoDir()) {
-  for (const [name, text] of [["claude", claudeStub], ["gh", `#!/bin/sh\necho "$*" >> "${join(dir, "gh.log")}"\necho ITEM\n`]]) {
+  for (const [name, text] of [["claude", claudeStub], ["gh", `#!/bin/sh\necho "$*" >> "${join(dir, "gh.log")}"\ncase "$*" in "pr list"*) echo "$OPEN_PR" ;; *) echo ITEM ;; esac\n`]]) {
     writeFileSync(join(dir, name), text);
     chmodSync(join(dir, name), 0o755);
   }
   return spawnSync("bash", [runner, "--project", "1", "--owner", "o", "--repo", "o/r", "--ticket", "1", ...args], {
     cwd: dir,
     encoding: "utf8",
-    env: { ...process.env, ...env, PATH: `${dir}${delimiter}${process.env.PATH}` },
+    env: { ...process.env, OPEN_PR: "", ...env, PATH: `${dir}${delimiter}${process.env.PATH}` },
   });
 }
 
@@ -109,4 +110,13 @@ test("AGENT_LOOP_ALLOW adds the repo's own tools to the allow list", () => {
   runTicket({ AGENT_LOOP_ALLOW: "Bash(pytest:*)", ALLOW_LOG: log }, [], dir);
   assert.ok(existsSync(log));
   assert.match(readFileSync(log, "utf8"), /Bash\(git:\*\).* Bash\(pytest:\*\)/);
+});
+
+test("a retry continues the ticket's open PR instead of opening another", () => {
+  const dir = repoDir();
+  const log = join(dir, "prompts.log");
+  const r = runTicket({ OPEN_PR: "https://github.com/o/r/pull/7", ENGINEER_OUTPUT: "PR: [#7](https://github.com/o/r/pull/7)", PROMPT_LOG: log }, [], dir);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /Done with #1 → https:\/\/github\.com\/o\/r\/pull\/7/);
+  assert.match(readFileSync(log, "utf8"), /Staff Engineer.*Continue on https:\/\/github\.com\/o\/r\/pull\/7/);
 });
