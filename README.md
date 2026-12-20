@@ -17,7 +17,7 @@ Or inside a session: `/plugin marketplace add xmd512/skills`, then `/plugin` to 
 
 | Skill | What it does |
 | --- | --- |
-| [agent-loops](plugins/agent-loops) | Point it at a board and a repo; it works tickets through Staff TPM → Staff Engineer → Principal Reviewer → Staff QA Tester, in parallel where safe |
+| [agent-loops](plugins/agent-loops) | Point it at a board and a repo; it works tickets through Staff TPM → Staff SWE → Principal SWE (Reviewer) → Staff QA Tester, in parallel where safe |
 | [agent-a11y](plugins/agent-a11y) | Audit any website for AI-agent readiness with evidence, and fix a Next.js repo you own, tests first |
 | [gateway-design](plugins/gateway-design) | Inventory MCP servers (secrets redacted) and write a least-privilege gateway design |
 | [spend-review](plugins/spend-review) | Turn LLM billing exports into spend by team and model, likely waste, and a draft governance policy |
