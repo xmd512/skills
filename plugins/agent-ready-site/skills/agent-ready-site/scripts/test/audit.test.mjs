@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import {
   CRITICAL_CRAWLERS,
+  OTHER_CRAWLERS,
   audit,
   checkJsonLd,
   checkLlmsFull,
@@ -171,7 +172,7 @@ test("parses JSON and SSE JSON-RPC bodies", () => {
 test("MCP is optional: 404 is skipped; a working server passes with tool names", () => {
   assert.equal(checkMcp(res("", { status: 404 }), null).status, "skip");
   const init = res('{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"e","version":"1"},"protocolVersion":"2025-06-18"}}', { type: "application/json" });
-  const tools = res('data: {"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"list_services"},{"name":"get_service"}]}}\n\n', { type: "text/event-stream" });
+  const tools = res('data: {"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"list_services","annotations":{"readOnlyHint":true}},{"name":"get_service","annotations":{"readOnlyHint":true}}]}}\n\n', { type: "text/event-stream" });
   const c = checkMcp(init, tools);
   assert.equal(c.status, "pass");
   assert.match(c.evidence, /list_services/);
@@ -320,4 +321,96 @@ test("the Next.js reference proxy matcher skips only the agent routes, not pages
   const matcher = new RegExp(`^${JSON.parse(doc.match(/matcher: \[(".*")\]/)[1])}$`);
   for (const p of ["/llms-txt-guide.md", "/mcp-server", "/pricing"]) assert.ok(matcher.test(p), p);
   for (const p of ["/mcp", "/llms.txt", "/llms-full.txt", "/robots.txt", "/md/index"]) assert.ok(!matcher.test(p), p);
+});
+
+const sitemapSite = (t, { robots, head = "", routes = {} }) => {
+  const seen = [];
+  mockSite(t, { "/": `<html><head>${head}</head></html>`, "/robots.txt": robots, ...routes }, seen);
+  return seen;
+};
+const LOCAL = "http://localhost:3000/";
+const CANONICAL = '<link rel="canonical" href="https://prod.com/">';
+
+test("auditing a local server stays there when its metadata names the production host", async (t) => {
+  const head = `${CANONICAL}<link rel="alternate" type="text/markdown" href="https://prod.com/index.md">`;
+  const seen = sitemapSite(t, {
+    head,
+    robots: "Sitemap: https://prod.com/sitemap.xml\n",
+    routes: { "/sitemap.xml": "<sitemapindex><sitemap><loc>https://prod.com/p.xml</loc></sitemap></sitemapindex>", "/p.xml": URLSET },
+  });
+  await audit(LOCAL);
+  assert.deepEqual(seen.filter((u) => u.includes("prod.com")), []);
+  for (const p of ["index.md", "sitemap.xml", "p.xml"]) assert.ok(seen.includes(LOCAL + p), p);
+});
+
+test("a local server without a canonical link is still not swapped for production", async (t) => {
+  const seen = sitemapSite(t, { robots: "Sitemap: https://prod.com/sitemap.xml\n" });
+  await audit(LOCAL);
+  assert.ok(seen.includes(`${LOCAL}sitemap.xml`), seen.join("\n"));
+});
+
+test("a sitemap on a host that isn't the site's own is fetched where it says", async (t) => {
+  const seen = sitemapSite(t, { head: CANONICAL, robots: "Sitemap: https://cdn.prod.com/s.xml\n" });
+  await audit("https://prod.com/");
+  assert.ok(seen.includes("https://cdn.prod.com/s.xml"), seen.join("\n"));
+});
+
+test("relative Sitemap lines and child <loc> values resolve", async (t) => {
+  const seen = sitemapSite(t, {
+    robots: "Sitemap: /maps/index.xml\n",
+    routes: { "/maps/index.xml": "<sitemapindex><sitemap><loc>p.xml</loc></sitemap></sitemapindex>", "/maps/p.xml": URLSET },
+  });
+  assert.equal((await audit("https://e.com/")).find((c) => c.id === "sitemap").status, "pass");
+  assert.ok(seen.includes("https://e.com/maps/p.xml"));
+});
+
+const INIT = res('{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"e"}}}', { type: "application/json" });
+const toolList = (tools) => res(JSON.stringify({ jsonrpc: "2.0", id: 2, result: { tools } }), { type: "application/json" });
+
+test("MCP warns and names tools that are not declared read-only", () => {
+  const safe = { name: "get", annotations: { readOnlyHint: true } };
+  const c = checkMcp(INIT, toolList([safe, { name: "delete_all", annotations: { destructiveHint: true } }, { name: "send" }]));
+  assert.equal(c.status, "warn");
+  assert.match(c.evidence, /not declared read-only: delete_all, send/);
+  assert.equal(checkMcp(INIT, toolList([safe])).status, "pass");
+});
+
+test("a JSON-RPC error fails the MCP check at any HTTP status", () => {
+  const error = '{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"boom"}}';
+  assert.equal(checkMcp(res(error, { status: 500 }), null).status, "fail");
+});
+
+test("a noindex header aimed at another bot is ignored", () => {
+  const hdr = (v) => res("<p>x</p>", { type: "text/html", headers: { "x-robots-tag": v } });
+  assert.equal(checkNoindex(hdr("bingbot: noindex")).status, "pass");
+  assert.equal(checkNoindex(hdr("googlebot: none")).status, "fail");
+});
+
+test("self-closing and custom svg elements don't swallow the page text", () => {
+  const words = Array.from({ length: 80 }, (_, i) => `word${i}`).join(" ");
+  for (const icon of ["<svg/>", '<svg class="i" />', "<svg-icon></svg-icon>"])
+    assert.equal(checkVisibleText(`<body>${icon}<p>${words}</p><svg></svg></body>`).status, "pass", icon);
+});
+
+test("markup inside script strings is not read as markup", () => {
+  const script = (s) => `<script>const s = '${s}';</script>`;
+  assert.equal(checkNoindex(res(script('<meta name="robots" content="noindex">'), { type: "text/html" })).status, "pass");
+  assert.match(checkVisibleText(script("<h1>x</h1>")).evidence, /0 <h1>/);
+  assert.equal(markdownTwinUrl("https://e.com/", script('<link rel="alternate" type="text/markdown" href="/x.md">')), "https://e.com/index.md");
+});
+
+test("the text report neutralises control characters and caps site-controlled text", () => {
+  const out = report("https://e.com", [{ id: "mcp", label: "MCP", critical: false, status: "pass", url: "https://e.com/\u001b[2J", evidence: `x\n[PASS] forged\u001b]0;t\u0007${"a".repeat(5000)}` }]);
+  assert.ok(!/[\u001b\u0007]/.test(out));
+  assert.ok(!/^\[PASS\] forged/m.test(out));
+  assert.ok(out.length < 1500);
+});
+
+test("every crawler listed in crawlers.md is checked", () => {
+  const doc = readFileSync(new URL("../../references/crawlers.md", import.meta.url), "utf8");
+  const listed = ["OAI-AdsBot", "Meta-ExternalFetcher", "cohere-ai", "YouBot", "Amzn-SearchBot", "Amzn-User", "MistralAI-Index"];
+  for (const bot of listed) {
+    assert.ok(doc.includes(`\`${bot}\``), bot);
+    assert.ok([...CRITICAL_CRAWLERS, ...OTHER_CRAWLERS].includes(bot), bot);
+  }
 });

@@ -28,6 +28,13 @@ export const OTHER_CRAWLERS = [
   "MistralAI-User",
   "DuckAssistBot",
   "CCBot",
+  "OAI-AdsBot",
+  "Meta-ExternalFetcher",
+  "cohere-ai",
+  "YouBot",
+  "Amzn-SearchBot",
+  "Amzn-User",
+  "MistralAI-Index",
 ];
 
 // ---------------------------------------------------------------------------
@@ -38,8 +45,11 @@ const isHtml = (r) => /text\/html/i.test(header(r, "content-type")) || /^\s*<(!d
 const ok = (r) => r?.status === 200;
 // robots.txt never starts with "<", so its body decides: some servers label a valid file text/html.
 const isMarkupBody = (r) => /^\s*</.test(r?.body ?? "");
-// Script and style content is matched first and kept, so a "<!--" inside a string isn't read as a comment.
-const stripComments = (html) => html.replace(/<(script|style)\b[\s\S]*?<\/\1>|<!--(?:>|->|[\s\S]*?(?:-->|$))/gi, (m, element) => (element ? m : " "));
+// Script and style content is matched first, so a "<!--" inside a string isn't read as a comment.
+const COMMENT_OR_CODE = /<(script|style)(?=[\s/>])[\s\S]*?<\/\1>|<!--(?:>|->|[\s\S]*?(?:-->|$))/gi;
+const stripComments = (html) => html.replace(COMMENT_OR_CODE, (m, element) => (element ? m : " "));
+// For reading tags: markup quoted inside a script string isn't on the page.
+const stripCommentsAndCode = (html) => html.replace(COMMENT_OR_CODE, " ");
 const check = (id, label, critical, status, url, evidence, fix) => ({ id, label, critical, status, url, evidence, ...(fix && status !== "pass" ? { fix } : {}) });
 
 // ---------------------------------------------------------------------------
@@ -138,7 +148,7 @@ export function checkLlmsFull(r) {
 // markdown twins
 
 export function markdownTwinUrl(pageUrl, html) {
-  for (const [tag] of stripComments(html).matchAll(/<link\b[^>]*>/gi)) {
+  for (const [tag] of stripCommentsAndCode(html).matchAll(/<link\b[^>]*>/gi)) {
     if (/type\s*=\s*["']?text\/markdown/i.test(tag) && /rel\s*=\s*["']?alternate/i.test(tag)) {
       const href = tag.match(/href\s*=\s*["']([^"']+)["']/i)?.[1];
       if (href) return new URL(href, pageUrl).href;
@@ -147,6 +157,27 @@ export function markdownTwinUrl(pageUrl, html) {
   const u = new URL(pageUrl);
   const path = u.pathname.replace(/\/+$/, "");
   return new URL(path ? `${path}.md` : "/index.md", u).href;
+}
+
+// ---------------------------------------------------------------------------
+// URLs named by the site
+
+const isLocal = (u) => /^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/i.test(u.hostname);
+
+function canonicalHost(pageUrl, html) {
+  const tag = [...stripCommentsAndCode(html).matchAll(/<link\b[^>]*>/gi)].map(([t]) => t).find((t) => /rel\s*=\s*["']?canonical/i.test(t));
+  const href = tag?.match(/href\s*=\s*["']([^"']+)["']/i)?.[1];
+  return href && URL.canParse(href, pageUrl) ? new URL(href, pageUrl).host : null;
+}
+
+// A local or preview server often names production in absolute URLs (metadataBase). Fetch those from the
+// audited origin, or the audit scores production instead of the change. Other hosts (a CDN) are left alone.
+function toAudited(value, base, pageUrl, ownHost) {
+  if (!URL.canParse(value, base)) return value;
+  const u = new URL(value, base);
+  const site = new URL(pageUrl);
+  const swap = isLocal(site) || (u.host === ownHost && !isLocal(u));
+  return swap ? new URL(u.pathname + u.search, site.origin).href : u.href;
 }
 
 const isMarkdown = (r) => ok(r) && /text\/markdown/i.test(header(r, "content-type")) && !isHtml(r);
@@ -231,19 +262,21 @@ export function checkNoindex(r) {
   const label = "No noindex on the page";
   // "none" means noindex, nofollow. Match whole directives only, so max-image-preview:none doesn't count.
   const blocksIndex = (value, directive) => value.split(",").some((v) => directive.test(v.trim()));
-  const metas = [...stripComments(r.body ?? "").matchAll(/<meta\b[^>]*>/gi)]
+  const metas = [...stripCommentsAndCode(r.body ?? "").matchAll(/<meta\b[^>]*>/gi)]
     .map(([t]) => t)
     .filter((t) => /name\s*=\s*["']?(robots|googlebot)(?![\w-])/i.test(t) && blocksIndex(t.match(/content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s/>]+))/i)?.slice(1).find((v) => v !== undefined) ?? "", /^(noindex|none)$/i));
-  const hdr = blocksIndex(header(r, "x-robots-tag"), /^(?:(?!max-)[\w-]+\s*:\s*)?(noindex|none)$/i);
+  const hdr = blocksIndex(header(r, "x-robots-tag"), /^(?:googlebot\s*:\s*)?(noindex|none)$/i);
   const found = [...metas, ...(hdr ? [`X-Robots-Tag: ${header(r, "x-robots-tag")}`] : [])];
   return check("noindex", label, true, found.length ? "fail" : "pass", r.url, found.length ? `Found ${found.join(" and ")}` : "No noindex meta tag or X-Robots-Tag header", "Remove noindex from public pages (keep it only on private or duplicate URLs).");
 }
 
 export function checkVisibleText(html) {
   const label = "Content readable without JavaScript";
-  const markup = stripComments(html);
+  const markup = stripCommentsAndCode(html);
+  // Only foreign elements such as <svg/> can close themselves; drop those first so they don't open a strip.
   const text = markup
-    .replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<svg(?=[\s/>])[^>]*\/>/gi, " ")
+    .replace(/<(noscript|template|svg)(?=[\s/>])[\s\S]*?<\/\1>/gi, " ")
     .replace(/<[^>]+>/g, " ")
     .replace(/&[a-z#0-9]+;/gi, " ");
   // Chinese, Japanese and Thai don't separate words with spaces: count about two characters as a word.
@@ -290,15 +323,19 @@ export function parseRpc(body) {
 export function checkMcp(init, tools) {
   const label = "MCP endpoint (optional, read-only)";
   const url = init?.url;
-  const rpc = ok(init) ? parseRpc(init.body) : null;
-  if (!rpc) return check("mcp", label, false, "skip", url, `No MCP server found (HTTP ${init?.status ?? 0})`);
+  // A JSON-RPC error is a broken server whatever the HTTP status.
+  const rpc = parseRpc(init?.body);
+  if (!rpc || (!ok(init) && !rpc.error)) return check("mcp", label, false, "skip", url, `No MCP server found (HTTP ${init?.status ?? 0})`);
   if (rpc.error || !rpc.result) return check("mcp", label, false, "fail", url, `initialize returned an error: ${rpc.error?.message ?? "no result"}`, "Fix the MCP server's initialize handler.");
   const info = rpc.result.serverInfo ?? {};
   const list = tools ? parseRpc(tools.body) : null;
   const names = list?.result?.tools?.map((t) => t.name) ?? null;
   if (!names) return check("mcp", label, false, "warn", url, `initialize OK (${info.name ?? "unnamed"}), but tools/list failed`, "Make tools/list work without auth for public, read-only tools.");
   const count = list.result.nextCursor ? `at least ${names.length} tools (more pages)` : `${names.length} tools`;
-  return check("mcp", label, false, "pass", url, `${info.name ?? "server"} ${info.version ?? ""}`.trim() + `; ${count}: ${names.join(", ")}`);
+  const unsafe = list.result.tools.filter((t) => t.annotations?.readOnlyHint !== true || t.annotations?.destructiveHint === true).map((t) => t.name);
+  // The offenders go before the full list, so a long list can't truncate them out of the report.
+  const evidence = [`${info.name ?? "server"} ${info.version ?? ""}`.trim(), ...(unsafe.length ? [`not declared read-only: ${unsafe.join(", ")}`] : []), `${count}: ${names.join(", ")}`].join("; ");
+  return check("mcp", label, false, unsafe.length ? "warn" : "pass", url, evidence, "Set readOnlyHint: true and destructiveHint: false on public tools, or put tools that write behind auth.");
 }
 
 // ---------------------------------------------------------------------------
@@ -318,13 +355,16 @@ export function score(results) {
   return { earned, possible, percent: possible ? Math.round((earned / possible) * 100) : 0, ok: !results.some((r) => r.critical && r.status === "fail") };
 }
 
+// Evidence and URLs quote the audited site: no forged report lines, escape codes or floods.
+const clean = (text) => String(text).replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g, " ").slice(0, 600);
+
 export function report(site, results) {
   const s = score(results);
   const lines = [`Agent-readiness audit: ${site}`, ""];
   for (const r of results) {
     lines.push(`[${r.status.toUpperCase().padEnd(4)}] ${r.label}${r.critical ? " (critical)" : ""}`);
-    if (r.url) lines.push(`       ${r.url}`);
-    lines.push(`       ${r.evidence}`);
+    if (r.url) lines.push(`       ${clean(r.url)}`);
+    lines.push(`       ${clean(r.evidence)}`);
     if (r.fix) lines.push(`       fix: ${r.fix}`);
   }
   const failing = results.filter((r) => r.critical && r.status === "fail").length;
@@ -409,14 +449,17 @@ export async function audit(pageUrl, { mcpPath = "/mcp" } = {}) {
     probeMcp(at(mcpPath)),
   ]);
 
-  const twinUrl = markdownTwinUrl(page.url, page.body);
-  const sitemapUrl = (ok(robots) && !isMarkupBody(robots) && parseRobots(robots.body).sitemaps[0]) || at("/sitemap.xml");
+  const ownHost = canonicalHost(page.url, page.body);
+  const own = (value, base) => toAudited(value, base, page.url, ownHost);
+  const twinUrl = own(markdownTwinUrl(page.url, page.body), page.url);
+  const listed = ok(robots) && !isMarkupBody(robots) && parseRobots(robots.body).sitemaps[0];
+  const sitemapUrl = listed ? own(listed, robots.url) : at("/sitemap.xml");
   const [dotMd, sitemapRes] = await Promise.all([get(twinUrl), get(sitemapUrl)]);
   let sitemap = sitemapRes;
   let sitemapAt = sitemapUrl;
   const loc = /<sitemapindex/i.test(sitemap.body) && sitemap.body.match(/<loc>\s*(?:<!\[CDATA\[\s*([^\s]+?)\s*\]\]>|([^<\s]+))\s*<\/loc>/i);
   // Entities are decoded only outside CDATA.
-  const child = loc && (loc[1] ?? loc[2].replace(/&amp;/g, "&"));
+  const child = loc && own(loc[1] ?? loc[2].replace(/&amp;/g, "&"), sitemapRes.url);
   if (child) [sitemap, sitemapAt] = [await get(child), child];
 
   const withUrl = (c, url) => ({ ...c, url: c.url ?? url });

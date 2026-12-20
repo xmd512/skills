@@ -37,10 +37,10 @@ Each check: what to request, how to judge it, and the fix. `scripts/audit.mjs` i
 - Fix: one `@graph` per page with stable `@id`s: `{url}/#organization`, `{url}/#website`, and a `WebPage` that references both (`isPartOf`, `about`/`publisher`). Add `Service`, `Article`, `FAQPage`, `BreadcrumbList` where the page really has that content. Never add fields you can't support (ratings, reviews, prices).
 
 ## 4. No noindex (critical)
-- FAIL if the HTML page has `<meta name="robots|googlebot" content="...noindex...">` or an `X-Robots-Tag: noindex` header (`none` counts as `noindex`). Check HTML pages only: markdown twins may carry `noindex` on purpose so search engines don't index duplicates.
+- FAIL if the HTML page has `<meta name="robots|googlebot" content="...noindex...">` or an `X-Robots-Tag: noindex` header, unprefixed or `googlebot:` (a header aimed at another bot doesn't count; `none` counts as `noindex`). Ignore markup quoted inside scripts. Check HTML pages only: markdown twins may carry `noindex` on purpose so search engines don't index duplicates.
 
 ## 5. Content readable without JavaScript (critical)
-- Strip `<script>`, `<style>`, `<noscript>`, `<template>`, `<svg>` and tags from the raw HTML. PASS ≥ 50 words; WARN 10–49; FAIL < 10 (in Chinese, Japanese and Thai, count about two characters as a word) (an empty SPA shell). Also note the `<h1>` count (exactly one is best).
+- Strip `<script>`, `<style>`, `<noscript>`, `<template>`, `<svg>` (a self-closing `<svg/>` ends at itself) and tags from the raw HTML. PASS ≥ 50 words; WARN 10–49; FAIL < 10 (in Chinese, Japanese and Thai, count about two characters as a word) (an empty SPA shell). Also note the `<h1>` count (exactly one is best).
 - Fix: server-render or statically generate copy. Client components only for interaction, and their initial HTML must contain the meaningful text.
 
 ## 6. /llms-full.txt
@@ -53,14 +53,17 @@ Each check: what to request, how to judge it, and the fix. `scripts/audit.mjs` i
 - Fix: one renderer per page kind, from the content source; a rewrite for `.md` and the Accept header; `Vary: Accept`.
 
 ## 8. sitemap.xml with lastmod
-- Use the `Sitemap:` line in robots.txt, else `/sitemap.xml`. A `<sitemapindex>` → follow its first child (`<loc>` may be wrapped in CDATA; the child may be gzipped).
+- Use the `Sitemap:` line in robots.txt, else `/sitemap.xml`. Relative values (the line, or a child `<loc>`) resolve against the file that names them. A `<sitemapindex>` → follow its first child (`<loc>` may be wrapped in CDATA; the child may be gzipped).
 - PASS: every `<url>` has `<lastmod>`. WARN: some do. FAIL: missing, HTML, or no `<url>`.
 - `lastmod` should change only when the content does (drive it from a content "updated" date, not the build time).
 
 ## 9. MCP endpoint (optional)
 - `POST /mcp` with `content-type: application/json` and `accept: application/json, text/event-stream`, body `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"audit","version":"0"}}}`. Carry any `mcp-session-id` header, send `notifications/initialized`, then `tools/list`. Responses may be JSON or SSE (`data: {...}` lines).
-- No JSON-RPC answer (404/405/HTML) → SKIP, not scored. initialize error → FAIL. initialize OK but tools/list fails → WARN. PASS: list the tool names (with a `nextCursor`, say "at least N").
+- No JSON-RPC answer (404/405/HTML) → SKIP, not scored. initialize error (at any HTTP status) → FAIL. initialize OK but tools/list fails, or a tool lacks `readOnlyHint: true` or has `destructiveHint: true` → WARN, naming them. PASS: list the tool names (with a `nextCursor`, say "at least N").
 - Every tool on a public endpoint should be read-only (`readOnlyHint: true`, `destructiveHint: false`).
+
+## Auditing a local or preview server
+Absolute URLs the site names (sitemap, child `<loc>`, markdown alternate) are fetched from the audited origin when their host is the page's `<link rel="canonical">` host, or whenever the audited server is local.
 
 ## Scoring
 Critical weight 2, others 1. PASS = 1×, WARN = 0.5×, FAIL = 0, SKIP/NOT CHECKED excluded from both sides. `Score: earned/possible (percent)`. Agent-ready = no critical FAIL.
