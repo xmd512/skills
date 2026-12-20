@@ -1,6 +1,6 @@
 ---
 name: review
-description: Review every open pull request in a repo (or one PR), fix and comment the findings, work out the merge order, merge what passes and delete its branch. Use only when the user types /review with a PR or /pulls URL, a PR number, or nothing for the current repo.
+description: Review every open pull request in a repo (or one PR), fix the findings, work out the merge order, merge what passes and delete its branch. Use only when the user types /review with a PR or /pulls URL, a PR number, or nothing for the current repo.
 license: MIT
 compatibility: Needs git, an authenticated GitHub CLI (gh), Node 20+, and a code-review skill.
 disable-model-invocation: true
@@ -46,9 +46,9 @@ PRs not stacked on each other can be reviewed in parallel (at most 3). One subag
 
 1. Work in a worktree. Reuse the one that already has the branch (`git worktree list`); otherwise `git worktree add --detach <dir> origin/<head>` and push with `git push origin HEAD:<head>`. Clone if there is no local clone. Never switch or edit the user's checkout.
 2. If behind its base, merge the base in. No rebase, no force-push. Resolve only mechanical conflicts (keep both sides of additive docs or lists); anything else → leave it for the user.
-3. **From inside the worktree**, run `code-review` with `medium --fix --comment <number>`. `--fix` writes to whatever directory the review runs in, and a subagent starts in the session's checkout: for the session's repo give the subagent `isolation: "worktree"`; for another repo review with `--comment` only and fix by absolute path in its worktree. Afterwards confirm the user's checkout is unchanged.
-4. For each fixed bug add a test that fails without the fix. Run the repo's own checks. Commit, push, reply `Fixed in <sha>` and resolve that thread.
-5. A nit you won't fix: say why and resolve. A finding that needs the user's judgement (product, security trade-off, scope): leave the thread **open** with the exact question.
+3. **From inside the worktree**, run `code-review` with `medium --fix <number>`. No `--comment`: your own findings are fixed, not posted. `--fix` writes to whatever directory the review runs in, and a subagent starts in the session's checkout: for the session's repo give the subagent `isolation: "worktree"`; for another repo have it report the findings and fix them by absolute path in that worktree. Afterwards confirm the user's checkout is unchanged.
+4. For each fixed bug add a test that fails without the fix. Run the repo's own checks. Commit (say what each fix is for) and push. Threads someone else opened: reply `Fixed in <sha>` and resolve.
+5. A nit you won't fix goes in the report. A finding that needs the user's judgement (product, security trade-off, scope): don't guess. Ask it (see Tell the user) and count it in `importantFindings` until they answer, so the PR can't merge.
 6. Repeat from step 3 until a round finds nothing important, at most 2 full rounds. If round 2 still finds something important, fix it with tests, then have a reviewer check **only those fixes**; if that check is clean it counts as the last round. List remaining nits in the report instead of chasing them. Record the head sha the last round or check covered.
 
 ## 4. Merge, one at a time, in plan order

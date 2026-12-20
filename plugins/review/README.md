@@ -12,7 +12,7 @@
 
 It works out the merge order first: stacked branches, "Depends on #n" lines and shared files.
 
-A PR is merged only when a fresh review finds nothing important, every review thread is resolved, checks and tests pass on that exact commit, it merges cleanly, and you wrote it. Anything that needs your judgement stays open with the question.
+A PR is merged only when a fresh review finds nothing important, nothing is waiting on your decision and every review thread is resolved, checks and tests pass on that exact commit, it merges cleanly, and you wrote it. Anything that needs your judgement stays open with the question.
 
 Install: `/plugin marketplace add xmd512/skills`, then `/plugin install review@xavier-engineering`.
 
