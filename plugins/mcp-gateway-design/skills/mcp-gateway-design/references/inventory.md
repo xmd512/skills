@@ -1,6 +1,6 @@
 # Inventory: where MCP servers are configured
 
-Read these files only. Never print values from `env`, `headers`, URL userinfo or query strings, or credentials in `args`. `scripts/inventory.mjs` handles all of this and ignores everything else in a file, such as the account data and history in `~/.claude.json`.
+Read these files only. VS Code files may contain comments and trailing commas (JSONC). Never print values from `env`, `headers`, URL userinfo or query strings, or credentials in `args`. `scripts/inventory.mjs` handles all of this and ignores everything else in a file, such as the account data and history in `~/.claude.json`.
 
 Locations were checked against the official docs on 2026-12-19. Clients change them, so re-check the linked page if a file is missing.
 
@@ -13,6 +13,7 @@ Locations were checked against the official docs on 2026-12-19. Clients change t
 | Cursor | project | `<repo>/.cursor/mcp.json` | `mcpServers` | [Cursor MCP docs](https://cursor.com/docs/mcp). **Unverified**: confirmed through search results only, because the page redirected during the check |
 | Cursor | user | `~/.cursor/mcp.json` | `mcpServers` | same (**unverified**) |
 | VS Code (editor-managed, deprecated harness) | workspace | `<repo>/.vscode/mcp.json` | `servers` (plus `inputs`) | [VS Code MCP configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) |
+| VS Code | user profile | macOS `~/Library/Application Support/Code/User/mcp.json`; Windows `%APPDATA%\Code\User\mcp.json`; Linux `~/.config/Code/User/mcp.json` | `servers` (plus `inputs`) | same. **Unverified** paths: they follow VS Code's user-data folder. Non-default profiles and Insiders use other folders, so pass those paths explicitly |
 | VS Code / GitHub Copilot | workspace | `<repo>/.mcp.json` | `mcpServers` | same |
 | GitHub Copilot | user | `$COPILOT_HOME/mcp-config.json`, default `~/.copilot/mcp-config.json` | `mcpServers` | same |
 

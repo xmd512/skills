@@ -1,30 +1,29 @@
 #!/usr/bin/env node
 // Read-only inventory of MCP servers from client config files.
-// Prints server names, transports and targets; env, header and token VALUES are
-// never printed (keys only). Zero dependencies, Node 22+.
+// Prints server names, transports and targets; env and header VALUES are never
+// printed (keys only), and anything in a command or URL that isn't recognisably
+// harmless is redacted (see redact.mjs). Zero dependencies, Node 22+.
 //
 // Usage: node inventory.mjs [paths...] [--json]
 // Exit codes: 0 ok, 1 error (unreadable or invalid file), 2 usage.
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { homedir, platform as osPlatform } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { hasLiteral, isSecretName, redactArgs, redactValue } from "./redact.mjs";
 
 const USAGE = `Usage: node inventory.mjs [paths...] [--json]
 
 Lists MCP servers found in client config files. With no paths, checks the
 known locations for Claude Code, Claude Desktop, Cursor, VS Code and GitHub
 Copilot relative to the current directory and your home directory.
-Values of env vars, headers and tokens are never printed: keys only.
+Values of env vars and headers are never printed (keys only); anything in a
+command or URL that isn't recognisably harmless is redacted.
 
 Options:
   --json    print JSON instead of a table
   --help    show this help
 `;
-
-const REDACTED = "<redacted>";
-const SECRET_NAME = /(token|secret|passw(or)?d|pwd|api[-_]?key|apikey|auth|credential|private[-_]?key|dsn|session|cookie|bearer)/i;
-const isReference = (v) => typeof v === "string" && /\$\{[^}]+\}/.test(v);
 
 /** Known config locations, as a pure function of the environment. */
 export function defaultPaths({ cwd, home, platform, env }) {
@@ -34,6 +33,12 @@ export function defaultPaths({ cwd, home, platform, env }) {
       : platform === "win32"
         ? join(env.APPDATA ?? join(home, "AppData/Roaming"), "Claude/claude_desktop_config.json")
         : join(home, ".config/Claude/claude_desktop_config.json");
+  const codeUser =
+    platform === "darwin"
+      ? join(home, "Library/Application Support/Code/User/mcp.json")
+      : platform === "win32"
+        ? join(env.APPDATA ?? join(home, "AppData/Roaming"), "Code/User/mcp.json")
+        : join(env.XDG_CONFIG_HOME ?? join(home, ".config"), "Code/User/mcp.json");
   return [
     { path: join(cwd, ".mcp.json"), client: "Claude Code / Copilot", scope: "project" },
     { path: join(home, ".claude.json"), client: "Claude Code", scope: "user" },
@@ -41,11 +46,14 @@ export function defaultPaths({ cwd, home, platform, env }) {
     { path: join(cwd, ".cursor/mcp.json"), client: "Cursor", scope: "project" },
     { path: join(home, ".cursor/mcp.json"), client: "Cursor", scope: "user" },
     { path: join(cwd, ".vscode/mcp.json"), client: "VS Code", scope: "workspace" },
+    { path: codeUser, client: "VS Code", scope: "user" },
     { path: join(env.COPILOT_HOME ?? join(home, ".copilot"), "mcp-config.json"), client: "GitHub Copilot", scope: "user" },
   ];
 }
 
 export function transportOf(cfg) {
+  // A type that isn't a string can't be trusted to name a transport.
+  if (cfg.type && typeof cfg.type !== "string") return "unknown";
   const type = cfg.type === "streamable-http" ? "http" : cfg.type;
   if (type) return type;
   if (cfg.command) return "stdio";
@@ -55,47 +63,46 @@ export function transportOf(cfg) {
 
 /** Host (and port) only: never userinfo, path or query. */
 export function urlHost(url) {
-  try {
-    return new URL(url).host || "<invalid url>";
-  } catch {
-    return "<invalid url>";
-  }
+  const { text } = redactValue(url);
+  if (/^\$\{[^{}]*\}$/.test(text)) return text;
+  const host = text.match(/^[a-z][a-z0-9+.:-]*:\/\/(?:[^@/?#]*@)?([^/?#]*)/i)?.[1];
+  return host && !host.includes("<redacted>") ? host : "<invalid url>";
 }
 
-/** Redacts credentials inside one command-line argument. */
+/** Redacts anything in one command-line argument that isn't recognisably harmless. */
 export function redactArg(arg) {
-  if (typeof arg !== "string") return String(arg);
-  let out = arg.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/@\s]+@/i, `$1${REDACTED}@`);
-  out = out.replace(/^([a-z][a-z0-9+.-]*:\/\/[^?\s]*\?).+$/i, `$1${REDACTED}`);
-  const flag = out.match(/^(--?[\w-]+)=(.+)$/);
-  if (flag && SECRET_NAME.test(flag[1])) out = `${flag[1]}=${REDACTED}`;
-  return out;
+  return redactArgs([arg])[0].text;
+}
+
+/** Whether an env or header entry holds (or may hold) a literal secret. */
+function isLiteralSecret(key, value) {
+  if (isSecretName(key)) return !/^(true|false)?$/i.test(value) && hasLiteral(value);
+  // Opaque identifiers (team, project, region) are expected here.
+  if (/(_|-)(id|name|region)$/i.test(key) && /^[\w-]{1,32}$/.test(value) && !/^[a-z]+_|^AKIA/i.test(value)) return false;
+  return redactValue(value).secret;
 }
 
 export function describeServer(name, cfg, source, scope) {
   cfg = cfg && typeof cfg === "object" ? cfg : {};
   const transport = transportOf(cfg);
   const literalSecrets = [];
-  let target;
+  let target = "";
   if (cfg.command) {
-    const args = Array.isArray(cfg.args) ? cfg.args : [];
-    const shown = args.map((a, i) => {
-      const prev = i > 0 ? String(args[i - 1]) : "";
-      const r = /^--?[\w-]+$/.test(prev) && SECRET_NAME.test(prev) ? REDACTED : redactArg(a);
-      if (r !== a && !isReference(a)) literalSecrets.push(`args[${i}]`);
-      return r;
-    });
-    target = [redactArg(cfg.command), ...shown].join(" ");
-  } else if (cfg.url) {
-    target = urlHost(cfg.url);
-    const u = String(cfg.url);
-    if ((/\/\/[^/]*@/.test(u) || /\?.*=/.test(u)) && !isReference(u)) literalSecrets.push("url");
-  } else target = "";
+    const command = redactValue(cfg.command);
+    if (command.secret) literalSecrets.push("command");
+    const args = redactArgs(Array.isArray(cfg.args) ? cfg.args : []);
+    args.forEach((a, i) => a.secret && literalSecrets.push(`args[${i}]`));
+    target = [command.text, ...args.map((a) => a.text)].join(" ");
+  }
+  if (cfg.url) {
+    if (redactValue(cfg.url).secret) literalSecrets.push("url");
+    if (!cfg.command) target = urlHost(cfg.url);
+  }
   const keysOf = (o) => (o && typeof o === "object" ? Object.keys(o) : []);
   const envKeys = keysOf(cfg.env);
   const headerKeys = keysOf(cfg.headers);
-  for (const k of envKeys) if (SECRET_NAME.test(k) && !isReference(cfg.env[k])) literalSecrets.push(`env.${k}`);
-  for (const k of headerKeys) if (SECRET_NAME.test(k) && !isReference(cfg.headers[k])) literalSecrets.push(`headers.${k}`);
+  for (const k of envKeys) if (isLiteralSecret(k, String(cfg.env[k]))) literalSecrets.push(`env.${k}`);
+  for (const k of headerKeys) if (isLiteralSecret(k, String(cfg.headers[k]))) literalSecrets.push(`headers.${k}`);
   return {
     name,
     transport,
@@ -142,10 +149,29 @@ export function formatTable(rows) {
 function findings(rows) {
   const out = [];
   for (const r of rows) {
-    if (r.literalSecrets.length) out.push(`- ${r.name} (${r.source}): literal secret in ${r.literalSecrets.join(", ")}. Move it to a secret store or an env-var reference and rotate it.`);
+    if (r.literalSecrets.length) out.push(`- ${r.name} (${r.source}): possible literal secret in ${r.literalSecrets.join(", ")}. If it is one, move it to a secret store or an env-var reference and rotate it.`);
     if (r.note) out.push(`- ${r.name} (${r.source}): ${r.note}.`);
   }
   return out;
+}
+
+/** VS Code reads JSONC: drop a BOM, comments and trailing commas, leaving strings alone. */
+export function parseJsonc(text) {
+  const clean = text
+    .replace(/^\uFEFF/, "")
+    .replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, string) => string ?? " ")
+    .replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, (_, string) => string ?? "");
+  return JSON.parse(clean);
+}
+
+/** One entry per file; if two locations are the same file, the user-level one wins. */
+function uniqueTargets(targets, cwd) {
+  const byPath = new Map();
+  for (const t of targets) {
+    const key = resolve(cwd, t.path);
+    if (!byPath.has(key) || t.scope === "user") byPath.set(key, t);
+  }
+  return [...byPath.values()];
 }
 
 /** CLI entry point with injected I/O so it can be tested without touching the real disk. */
@@ -162,7 +188,7 @@ export function run(argv, deps) {
     return 2;
   }
   const explicit = paths.length > 0;
-  const targets = explicit ? paths.map((path) => ({ path, scope: "file" })) : defaultPaths(deps);
+  const targets = uniqueTargets(explicit ? paths.map((path) => ({ path, scope: "file" })) : defaultPaths(deps), deps.cwd);
   const rows = [];
   const scanned = [];
   let failed = false;
@@ -178,7 +204,7 @@ export function run(argv, deps) {
     }
     let json;
     try {
-      json = JSON.parse(text);
+      json = parseJsonc(text);
     } catch {
       // Never echo the parser message: it can quote file contents (secrets).
       deps.stderr(`inventory: ${t.path}: invalid JSON\n`);
@@ -199,7 +225,16 @@ export function run(argv, deps) {
   return failed ? 1 : 0;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// Compare real paths so the CLI also runs when invoked through a symlink (e.g. a plugin cache).
+const invokedDirectly = () => {
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+};
+
+if (process.argv[1] && invokedDirectly()) {
   process.exitCode = run(process.argv.slice(2), {
     readFile: (p) => readFileSync(p, "utf8"),
     cwd: process.cwd(),

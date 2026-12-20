@@ -28,7 +28,7 @@ Ask in plain language, for example:
 - "Inventory the MCP servers configured in this repo and on my machine, and flag the risky ones."
 - "Write an MCP access policy: who can use which tools?"
 
-Run the inventory script on its own (Node 22+, no dependencies):
+Run the inventory script on its own (Node 22+, no dependencies). It looks for project configs in the current directory, so from another project use the script's full path. The commands below are relative to this plugin's folder:
 ```sh
 node skills/mcp-gateway-design/scripts/inventory.mjs            # known locations under cwd and home
 node skills/mcp-gateway-design/scripts/inventory.mjs path/to/.mcp.json --json
@@ -50,13 +50,15 @@ slack          stdio      npx -y @example/slack-mcp                             
 legacy-search  sse        search.example.test                                                         file   -
 
 Findings:
-- github (scripts/test/fixtures/team.mcp.json): literal secret in headers.Authorization. Move it to a secret store or an env-var reference and rotate it.
-- warehouse (scripts/test/fixtures/team.mcp.json): literal secret in args[2]. Move it to a secret store or an env-var reference and rotate it.
-- legacy-search (scripts/test/fixtures/team.mcp.json): literal secret in url. Move it to a secret store or an env-var reference and rotate it.
+- github (scripts/test/fixtures/team.mcp.json): possible literal secret in headers.Authorization. If it is one, move it to a secret store or an env-var reference and rotate it.
+- warehouse (scripts/test/fixtures/team.mcp.json): possible literal secret in args[2]. If it is one, move it to a secret store or an env-var reference and rotate it.
+- legacy-search (scripts/test/fixtures/team.mcp.json): possible literal secret in url. If it is one, move it to a secret store or an env-var reference and rotate it.
 - legacy-search (scripts/test/fixtures/team.mcp.json): sse transport is deprecated; prefer http.
 ```
 
-The token in the GitHub header, the database password in the DSN and the API key in the SSE URL are all redacted. `${JIRA_TOKEN}`-style references aren't flagged. The skill then classifies each server and works through the auth matrix, controls and rollout, and returns a doc based on [`references/design-doc-template.md`](skills/mcp-gateway-design/references/design-doc-template.md).
+The token in the GitHub header, the database password in the DSN and the API key in the SSE URL are all redacted. `${JIRA_TOKEN}`-style references aren't flagged.
+
+Redaction is fail-closed: an argument, URL part or env value that isn't recognisably harmless is hidden and reported as a *possible* secret, so expect to dismiss some false alarms. It is not a secret scanner: a password that looks like an ordinary word, passed with no flag or name around it, can't be told apart from a subcommand. The skill then classifies each server and works through the auth matrix, controls and rollout, and returns a doc based on [`references/design-doc-template.md`](skills/mcp-gateway-design/references/design-doc-template.md).
 
 ## Tests and evals
 ```sh
