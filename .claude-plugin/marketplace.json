@@ -36,6 +36,22 @@
         "nextjs",
         "seo"
       ]
+    },
+    {
+      "name": "mcp-gateway-design",
+      "source": "./plugins/mcp-gateway-design",
+      "description": "Plan an MCP gateway: inventory the MCP servers and tools in use (secrets redacted), classify tool risk, build a least-privilege auth matrix, define gateway controls and audit logging, and write a read-only-first rollout as a design doc.",
+      "category": "security",
+      "keywords": [
+        "mcp",
+        "model-context-protocol",
+        "gateway",
+        "governance",
+        "security",
+        "oauth",
+        "audit-logging",
+        "least-privilege"
+      ]
     }
   ]
 }

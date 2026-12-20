@@ -1,0 +1,27 @@
+{
+  "mcpServers": {
+    "github": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": { "Authorization": "Bearer EXAMPLE-not-a-real-token" }
+    },
+    "jira": {
+      "type": "http",
+      "url": "https://mcp.example-jira.test/v1",
+      "headers": { "Authorization": "Bearer ${JIRA_TOKEN}" }
+    },
+    "warehouse": {
+      "command": "npx",
+      "args": ["-y", "@example/postgres-mcp", "postgresql://analyst:EXAMPLE-pw@db.internal:5432/prod"]
+    },
+    "slack": {
+      "command": "npx",
+      "args": ["-y", "@example/slack-mcp"],
+      "env": { "SLACK_BOT_TOKEN": "${SLACK_BOT_TOKEN}", "SLACK_TEAM_ID": "T000EXAMPLE" }
+    },
+    "legacy-search": {
+      "type": "sse",
+      "url": "https://search.example.test/sse?api_key=EXAMPLE-key"
+    }
+  }
+}
