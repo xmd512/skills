@@ -1,0 +1,50 @@
+name: Skill proposal
+description: Propose a new skill, or a rename or removal of a published one, before building it.
+title: "skill: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: Agreeing scope and name first saves a rewrite. The rules a skill must meet are in CONTRIBUTING.md.
+  - type: input
+    id: name
+    attributes:
+      label: Proposed name
+      description: 1-64 lowercase letters, digits and single hyphens, named after what it does (for example changelog-check).
+    validations:
+      required: true
+  - type: textarea
+    id: job
+    attributes:
+      label: What it does and when an agent should use it
+      description: Two or three sentences. This becomes the SKILL.md description.
+    validations:
+      required: true
+  - type: textarea
+    id: requests
+    attributes:
+      label: Three requests it should handle
+      description: In a user's words. These become the eval cases; say what a correct answer looks like for each.
+    validations:
+      required: true
+  - type: textarea
+    id: access
+    attributes:
+      label: What it reads, writes or sends
+      description: Skills are read-only by default. List anything it would write, send, merge or delete, and how it asks first.
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Sources
+      description: Where its facts, thresholds or checklists come from (specs, official docs). No invented numbers.
+  - type: dropdown
+    id: build
+    attributes:
+      label: Who builds it
+      options:
+        - I will open a pull request
+        - I am proposing it for someone else to build
+    validations:
+      required: true
