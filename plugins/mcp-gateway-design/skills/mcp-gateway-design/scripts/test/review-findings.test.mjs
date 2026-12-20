@@ -282,3 +282,63 @@ test("finding 9: a non-string type is unknown and other servers still list", () 
   assert.match(out.stdout, /bad\s+unknown/);
   assert.match(out.stdout, /ok\s+stdio/);
 });
+
+// Ends in digits like a typical password, so it looks like an ordinary name to the redactor.
+const PW = "Canary2024";
+
+test("shell commands starting with a connection-string key don't print their secrets", () => {
+  for (const line of [
+    `host=db psql --password ${PW};`,
+    `PORT=1 srv --token ${PW} && x`,
+    `host=db psql ${PW};`,
+    `server=x srv login ${PW} & wait`,
+  ]) {
+    assertHidden({ command: "sh", args: ["-c", line] }, PW);
+    assertHidden({ command: line }, PW);
+  }
+});
+
+test("credentials without a URL scheme are redacted and flagged", () => {
+  for (const dsn of [`sa:${PW}@tcp(db:3306)/app`, `scott/${PW}@orcl`, `host:${PW}`]) {
+    assertHidden(args(dsn), PW);
+    assertHidden(args(`--db=${dsn}`), PW);
+    assertHidden(args("--db", dsn), PW);
+  }
+});
+
+test("--user and -p values are treated alike in the space and = forms", () => {
+  for (const v of [`admin:${PW}`, `admin:${PW}/x`, PW]) {
+    for (const flag of ["--user", "-u", "-p"]) {
+      assertHidden(args(flag, v), PW);
+      assertHidden(args(`${flag}=${v}`), PW);
+      assertHidden({ command: `srv ${flag}=${v}` }, PW);
+    }
+  }
+});
+
+test("packages, images, ports and paths stay visible next to the credential rules", () => {
+  for (const a of [
+    ["-y", "@scope/pkg@1.2.3", "@scope/pkg@latest", "mcp-remote@latest", "npm:@scope/pkg@1.2.3"],
+    ["ghcr.io/github/github-mcp-server:v1.2", "node:22-alpine", "python:3.12-slim", "localhost:3000"],
+    ["registry.example:5000/team/server:v2", "node_modules/@scope/pkg/index.js", "server:start"],
+    ["-p", "@scope/pkg", "--user=1000:1000", "-p", "5432:5432", "-p=8080:80/tcp", "-p", "127.0.0.1:3000:3000"],
+    ["--user", "./data/users", "--user=/var/lib/app"],
+  ]) {
+    const s = describeServer("s", { command: "npx", args: a }, "c", "file");
+    assert.equal(s.target, ["npx", ...a].join(" "));
+    assert.deepEqual(s.literalSecrets, []);
+  }
+});
+
+test("a header name and its value passed as separate args don't print the value", () => {
+  for (const cfg of [
+    args("--header", "Authorization", PW),
+    args("-H", "X-Api-Key", WORD),
+    args("--headers", "X-Trace", WORD),
+    args("--header=Authorization", WORD),
+    args("--header", "Authorization", "Bearer", WORD),
+    { command: "srv --header Authorization " + WORD },
+  ]) {
+    assertHidden(cfg, JSON.stringify(cfg).includes(PW) ? PW : WORD);
+  }
+});

@@ -9,6 +9,9 @@ const TOKEN_PREFIX =
   /(?<![A-Za-z0-9])(gh[pousr]_|github_pat_|sk-|[sr]k_(live|test)_|xox[abeoprs]-|xapp-|AKIA|ASIA|AIza|ya29\.|eyJ|glpat-|npm_|pypi-|SG\.|whsec_|sbp_|hf_|dop_v1_|shpat_|lin_api_|ntn_)[\w.=-]{6,}/;
 const FLAG = /^--?[A-Za-z][\w-]*$/;
 const HEADER_FLAG = /^(-H|--headers?)$/;
+// `--header Name value`, or `--header=Name value`: the word after a bare name is its value.
+const BARE_NAME = /^[A-Za-z][\w-]*$/;
+const HEADER_FLAG_WITH_NAME = /^(-H|--headers?)=[A-Za-z][\w-]*$/;
 const HEADER = /^([A-Za-z][\w-]*):(\s*)([\s\S]*)$/;
 const PATH_START = /^((~|\.{1,2})?[\\/]|[A-Za-z]:[\\/])/;
 const SCHEME = /[a-z][a-z0-9+.:-]*:\/\//i;
@@ -44,6 +47,19 @@ function looksLikeName(value) {
   return parts.every((p) => p.length <= 24 && /^(([A-Z]?[a-z]+([A-Z][a-z]{2,})*)\d{0,4}|[vV]?\d{1,5}|[A-Z]{1,5})$/.test(p));
 }
 
+// `user:password@host` or `user/password@host`, the way DSNs without a scheme write it.
+const USERINFO = /[:/][^@]*[^:/@]@/;
+const PACKAGE_SPEC = /^((npm|jsr):)?@[\w.-]+\/[\w.-]+(@[\w.^~-]+)?$|^[\w.-]+\/[\w.-]+@(latest|next|v?\d+(\.\d+)*)$/;
+const VERSION_TAG = /^v?\d+(\.\d+)*([-.][a-z]+\d*)*$/i;
+/** `name:Secret123`: letters and digits after a colon that aren't a version tag. */
+const hasSecretPart = (text) =>
+  [...text.matchAll(/:([^:/@]*)/g)].some(([, p]) => /[A-Za-z]/.test(p) && /\d/.test(p) && !VERSION_TAG.test(p));
+
+// These mean port, package or uid in some tools and a password in others.
+const AMBIGUOUS_FLAG = /^(-[puk]|--user)$/;
+const PORTS = /^\d+(:\d+)?$|^((\d{1,3}\.){3}\d{1,3}:)?\d{1,5}(:\d{1,5})?(\/(tcp|udp|sctp))?$/;
+const isPlainForAmbiguousFlag = (v) => PORTS.test(v) || PATH_START.test(v) || PACKAGE_SPEC.test(v);
+
 function atom(word) {
   const r = residue(word);
   if (/^(&&|;|--?|\d{1,5}(:\d{1,5})?|true|false)?$/i.test(r)) return shown(word);
@@ -51,6 +67,7 @@ function atom(word) {
     const ok = r.startsWith("--") ? FLAG.test(r) && looksLikeName(r) : /^-[A-Za-z]{1,2}$/.test(r);
     return ok ? shown(word) : hidden;
   }
+  if (!PACKAGE_SPEC.test(r) && (USERINFO.test(r) || hasSecretPart(r))) return hidden;
   return looksLikeName(r) ? shown(word) : hidden;
 }
 
@@ -100,7 +117,8 @@ function connectionString(value) {
     const m = part.match(/^(\s*([A-Za-z_][\w ]*?)\s*=)([\s\S]*)$/);
     if (!m) return hidden;
     const plain = /^(server|host|port|database|db|data source|initial catalog)$/i.test(m[2]);
-    return wrap(m[1], plain ? atom(m[3]) : unlessPure(m[3]));
+    // A plain key's value is one word; more than that is a command, not a host name.
+    return wrap(m[1], plain && !/\s/.test(m[3].trim()) ? atom(m[3]) : unlessPure(m[3]));
   });
   return combine(parts, "");
 }
@@ -125,7 +143,8 @@ function word(value) {
     if ((!spaced || /[\\/]/.test(last)) && looksLikeName(residue(value))) return shown(value);
     if (!spaced) return hidden;
   }
-  if (/^\s*[A-Za-z_][\w ]*=[^\s]*.*[;&]/.test(value) && !SCHEME.test(value)) return connectionString(value);
+  // Flags mean a shell command, which is read word by word below.
+  if (/^\s*[A-Za-z_][\w ]*=[^\s]*.*[;&]/.test(value) && !/\s-/.test(value) && !SCHEME.test(value)) return connectionString(value);
   if (spaced) {
     // Quoting and pipes can't be parsed reliably without a shell: hide the lot.
     if (/["'\\`|<>]|\$\(/.test(value)) return hidden;
@@ -147,6 +166,7 @@ function word(value) {
     // `-eTOKEN=x` style: the flag and the variable name are glued together.
     const glued = !name.startsWith("--") && name.length > 3;
     if (glued || isSecretName(name)) return wrap(`${name}=`, unlessPure(v));
+    if (AMBIGUOUS_FLAG.test(name) && !isPlainForAmbiguousFlag(v)) return wrap(`${name}=`, unlessPure(v));
     if (atom(name).secret) return hidden;
     return wrap(`${name}=`, HEADER_FLAG.test(name) ? header(v) : word(v));
   }
@@ -168,10 +188,11 @@ function list(words, inShell = false) {
     if (hideRest) out.push(unlessPure(w));
     else if (FLAG.test(prev) && !prev.startsWith("--no-") && isSecretName(prev) && !isFlag) out.push(unlessPure(w));
     else if (HEADER_FLAG.test(prev)) out.push(header(w));
+    else if (!isFlag && (HEADER_FLAG_WITH_NAME.test(prev) || (HEADER_FLAG.test(words[i - 2] ?? "") && BARE_NAME.test(prev))))
+      out.push(unlessPure(w));
     // `docker -e NAME` passes a variable through by name.
     else if (/^(-e|--env)$/.test(prev) && /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$/.test(w)) out.push(shown(w));
-    // These mean port, package or uid in some tools and a password in others.
-    else if (/^(-[puk]|--user)$/.test(prev) && !isFlag && !/^\d+(:\d+)?$|\//.test(w)) out.push(unlessPure(w));
+    else if (AMBIGUOUS_FLAG.test(prev) && !isFlag && !isPlainForAmbiguousFlag(w)) out.push(unlessPure(w));
     else if (/^(Bearer|Basic)$/i.test(prev)) out.push(unlessPure(w));
     else out.push(word(w));
     // In an unquoted shell string a header value can span several words.
@@ -229,7 +250,8 @@ export const redactValue = (value) => withReferences(String(value), word);
 export function redactArgs(args) {
   return args.map((a, i) => {
     if (typeof a !== "string" && typeof a !== "number") return hidden;
-    const prev = i > 0 ? String(args[i - 1]) : "";
-    return withReferences(String(a), (masked) => list([prev, masked])[1]);
+    // Two words of context: a flag, and the name it may have introduced.
+    const before = args.slice(Math.max(0, i - 2), i).map(String);
+    return withReferences(String(a), (masked) => list([...before, masked]).at(-1));
   });
 }

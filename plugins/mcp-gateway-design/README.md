@@ -39,8 +39,8 @@ Exit codes: `0` ok, `1` unreadable or invalid file, `2` usage error.
 Against the fixture [`skills/mcp-gateway-design/scripts/test/fixtures/team.mcp.json`](skills/mcp-gateway-design/scripts/test/fixtures/team.mcp.json), which holds fake credentials:
 
 ```text
-$ node scripts/inventory.mjs scripts/test/fixtures/team.mcp.json
-Scanned: scripts/test/fixtures/team.mcp.json
+$ node skills/mcp-gateway-design/scripts/inventory.mjs skills/mcp-gateway-design/scripts/test/fixtures/team.mcp.json
+Scanned: skills/mcp-gateway-design/scripts/test/fixtures/team.mcp.json
 
 NAME           TRANSPORT  TARGET                                                                      SCOPE  SECRETS (keys only)
 github         http       api.githubcopilot.com                                                       file   headers: Authorization
@@ -50,10 +50,10 @@ slack          stdio      npx -y @example/slack-mcp                             
 legacy-search  sse        search.example.test                                                         file   -
 
 Findings:
-- github (scripts/test/fixtures/team.mcp.json): possible literal secret in headers.Authorization. If it is one, move it to a secret store or an env-var reference and rotate it.
-- warehouse (scripts/test/fixtures/team.mcp.json): possible literal secret in args[2]. If it is one, move it to a secret store or an env-var reference and rotate it.
-- legacy-search (scripts/test/fixtures/team.mcp.json): possible literal secret in url. If it is one, move it to a secret store or an env-var reference and rotate it.
-- legacy-search (scripts/test/fixtures/team.mcp.json): sse transport is deprecated; prefer http.
+- github (skills/mcp-gateway-design/scripts/test/fixtures/team.mcp.json): possible literal secret in headers.Authorization. If it is one, move it to a secret store or an env-var reference and rotate it.
+- warehouse (skills/mcp-gateway-design/scripts/test/fixtures/team.mcp.json): possible literal secret in args[2]. If it is one, move it to a secret store or an env-var reference and rotate it.
+- legacy-search (skills/mcp-gateway-design/scripts/test/fixtures/team.mcp.json): possible literal secret in url. If it is one, move it to a secret store or an env-var reference and rotate it.
+- legacy-search (skills/mcp-gateway-design/scripts/test/fixtures/team.mcp.json): sse transport is deprecated; prefer http.
 ```
 
 The token in the GitHub header, the database password in the DSN and the API key in the SSE URL are all redacted. `${JIRA_TOKEN}`-style references aren't flagged.
