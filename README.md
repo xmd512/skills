@@ -1,0 +1,33 @@
+# xavier.engineering skills
+
+Free, open-source agent skills from [xavier.engineering](https://xavier.engineering), an AI engineering firm. Each skill packages a way of working we use with clients, written to the open [Agent Skills](https://agentskills.io) format so it works in Claude Code and other agents that read `SKILL.md`.
+
+## Install (Claude Code)
+
+```bash
+claude plugin marketplace add xmd512/skills
+claude plugin install <skill>@xavier-engineering
+```
+
+Or inside a session: `/plugin marketplace add xmd512/skills`, then `/plugin` to browse.
+
+## Skills
+
+| Skill | What it does |
+| --- | --- |
+| _Coming soon_ | See the [roadmap](https://github.com/xmd512/xavier.engineering/issues/26) |
+
+## Principles
+- **Read-only by default.** A skill that writes to or sends data to an outside system asks first and says exactly what it will do.
+- **True claims only.** No invented numbers. When data is missing, the skill says so.
+- **Portable.** Frontmatter sticks to the Agent Skills spec; details live in `references/` so `SKILL.md` stays short.
+
+## Develop
+
+```bash
+npm run check                               # validator unit tests + validate every skill and the marketplace
+claude plugin validate --strict .           # Claude Code's own manifest checks
+claude plugin eval plugins/<skill>          # run a skill's eval suite (uses your Claude credential)
+```
+
+MIT licensed. Built by [xavier.engineering](https://xavier.engineering).
