@@ -58,6 +58,7 @@ People and agents are both welcome; the same [contribution rules](CONTRIBUTING.m
 ```bash
 npm run new -- <skill-name>                 # scaffold a skill and register it
 npm run check                               # unit tests + validate every skill and the marketplace
+npm run typecheck                           # type-check every script from its JSDoc types
 claude plugin validate --strict .           # Claude Code's own manifest checks
 ```
 

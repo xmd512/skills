@@ -35,6 +35,7 @@ You need Node 22 or later, git, and [Claude Code](https://claude.com/claude-code
 6. Run the checks, then the evals:
    ```bash
    npm run check
+   npm run typecheck
    claude plugin validate --strict .
    claude plugin eval plugins/<skill-name>
    ```
@@ -49,8 +50,8 @@ These are rules, not advice. **auto** means the validator or CI rejects a violat
 ### Code
 
 1. **Tests come first, and every script change has a test.** You must write or change the test before the code. A script without a test file must not be added: `scripts/<name>.mjs` needs `scripts/test/<name>.test.mjs`, and a skill with files in `scripts/` needs at least one `scripts/test/*.test.mjs`. *auto* (the test file exists and passes) · *review* (the test covers the change)
-2. **`npm run check` and `claude plugin validate --strict .` must pass before you open a pull request.** *auto* (CI runs both)
-3. **You must not add dependencies.** Scripts use the Node 22 standard library only. If you believe one is needed, open an issue and wait for agreement before writing code that uses it. *auto* (`package.json` must declare none)
+2. **`npm run check`, `npm run typecheck` and `claude plugin validate --strict .` must pass before you open a pull request.** *auto* (CI runs all three)
+3. **You must not add dependencies.** Scripts use the Node 22 standard library only. If you believe one is needed, open an issue and wait for agreement before writing code that uses it. The one exception is the type checker: `npm run typecheck` installs a pinned TypeScript into the git-ignored `.typecheck/` folder as a tool, and nothing a skill ships may import it. *auto* (`package.json` must declare none)
 4. **One skill or one concern per pull request, and keep the diff small.** You must not mix a new skill with unrelated fixes or refactors. *review*
 
 ### Skills
@@ -76,7 +77,7 @@ These are rules, not advice. **auto** means the validator or CI rejects a violat
 | The skill | `plugins/<name>/skills/<name>/SKILL.md` | Frontmatter `name` equals its folder; `description` is at most 1024 characters and says what the skill does and *when* to use it |
 | References (optional) | `plugins/<name>/skills/<name>/references/*.md` | Long detail lives here so `SKILL.md` stays short |
 | Output style (optional for a new skill) | An `## Output style` section in `SKILL.md` and `skills/<name>/references/output-style.md` | Follow [docs/terminal-style.md](docs/terminal-style.md), then add the plugin to `STYLED` in `scripts/test/terminal-style.test.mjs` |
-| Scripts (optional) | `plugins/<name>/skills/<name>/scripts/` | Node 22, no dependencies, with tests in `scripts/test/*.test.mjs` |
+| Scripts (optional) | `plugins/<name>/skills/<name>/scripts/` | Node 22, no dependencies, JSDoc types on every function (`npm run typecheck`), with tests in `scripts/test/*.test.mjs` |
 | At least three eval cases | `plugins/<name>/evals/<case>/` | One checks that the skill fires; the others check behaviour |
 | README | `plugins/<name>/README.md` | What it does, how to install it, an example run, its guard rails |
 | Marketplace entry | `.claude-plugin/marketplace.json` | `"source": "./plugins/<name>"` and a description |
@@ -128,6 +129,7 @@ claude plugin eval plugins/<name> --case '<glob>'  # some cases
 
 ```bash
 npm run check                        # every unit test, then the validator
+npm run typecheck                    # tsc --checkJs over every script, from its JSDoc types
 claude plugin validate --strict .    # Claude Code's own manifest checks
 ```
 

@@ -14,6 +14,8 @@ jobs:
         with:
           node-version: 22
       - run: npm run check
+      - name: Type-check JavaScript from its JSDoc comments
+        run: npm run typecheck
       - name: No scaffold placeholders left
         run: node scripts/validate.mjs --no-todo
       - name: Claude Code manifest checks

@@ -21,6 +21,7 @@ A marketplace of agent skills in the open [Agent Skills](https://agentskills.io)
 ```bash
 npm run new -- <skill-name>          # scaffold a skill and register it
 npm run check                        # unit tests, then the validator
+npm run typecheck                    # type-check every script from its JSDoc types (first run installs the pinned compiler)
 node scripts/validate.mjs --no-todo  # as CI runs it: also fails on scaffold placeholders
 claude plugin validate --strict .    # Claude Code's manifest checks
 claude plugin eval plugins/<name>    # run evals; spends the user's Claude credential, so ask first

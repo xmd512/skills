@@ -3,6 +3,8 @@
 
 export const REDACTED = "<redacted>";
 
+/** @typedef {{ text: string; secret: boolean }} Redaction */
+
 const SECRET_SUBSTRING = /(token|secret|passw(or)?d|pwd|api[-_]?key|apikey|auth|credential|private[-_]?key|dsn|session|cookie|bearer|passphrase|access[-_]?key|master[-_]?key)/i;
 const SECRET_WORDS = new Set(["pass", "pw", "pat", "key", "creds", "sid", "pin", "pk", "sk"]);
 const TOKEN_PREFIX =
@@ -29,25 +31,38 @@ const MARK = "\u0001";
 const DEFAULTED = "\u0002";
 const MARKS = /[\u0001\u0002](\d+)[\u0001\u0002]/g;
 
+/** @type {Redaction} */
 const hidden = { text: REDACTED, secret: true };
+/** @type {(text: string) => Redaction} */
 const shown = (text) => ({ text, secret: false });
 
+/** @param {string} name */
 export function isSecretName(name) {
   const words = String(name).replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/);
   return SECRET_SUBSTRING.test(name) || words.some((w) => SECRET_WORDS.has(w));
 }
 
+/** @type {(w: string) => string} */
 const residue = (w) => w.replace(MARKS, "");
-/** Nothing literal is left once references (and an auth scheme) are removed. */
+/**
+ * Nothing literal is left once references (and an auth scheme) are removed.
+ * @type {(w: string) => boolean}
+ */
 const isPure = (w) => w.includes(MARK) && !w.includes(DEFAULTED) && /^\s*((Bearer|Basic|token)\s*)?$/i.test(residue(w));
+/** @type {(value: string) => Redaction} */
 const unlessPure = (value) => (value === "" || isPure(value) ? shown(value) : hidden);
+/** @type {(prefix: string, result: Redaction, suffix?: string) => Redaction} */
 const wrap = (prefix, result, suffix = "") => ({ text: prefix + result.text + suffix, secret: result.secret });
+/** @type {(results: Redaction[], separator: string) => Redaction} */
 const combine = (results, separator) => ({
   text: results.map((r) => r.text).join(separator),
   secret: results.some((r) => r.secret),
 });
 
-/** Letters-then-few-digits pieces joined by separators; random strings don't look like this. */
+/**
+ * Letters-then-few-digits pieces joined by separators; random strings don't look like this.
+ * @param {string} value
+ */
 function looksLikeName(value) {
   if (!/^[\w .+@:/\\^~()-]*$/.test(value)) return false;
   const parts = value.split(/[^A-Za-z0-9]+/).filter(Boolean);
@@ -59,15 +74,20 @@ function looksLikeName(value) {
 const USERINFO = /[:/][^@]*[^:/@]@/;
 const PACKAGE_SPEC = /^((npm|jsr):)?@[\w.-]+\/[\w.-]+(@[\w.^~-]+)?$|^[\w.-]+\/[\w.-]+@(latest|next|v?\d+(\.\d+)*)$/;
 const VERSION_TAG = /^v?\d+(\.\d+)*([-.][a-z]+\d*)*$/i;
-/** `name:Secret123`: letters and digits after a colon that aren't a version tag. */
+/**
+ * `name:Secret123`: letters and digits after a colon that aren't a version tag.
+ * @type {(text: string) => boolean}
+ */
 const hasSecretPart = (text) =>
   [...text.matchAll(/:([^:/@]*)/g)].some(([, p]) => /[A-Za-z]/.test(p) && /\d/.test(p) && !VERSION_TAG.test(p));
 
 // These mean port, package or uid in some tools and a password in others.
 const AMBIGUOUS_FLAG = /^(-[puk]|--user)$/;
 const PORTS = /^\d+(:\d+)?$|^((\d{1,3}\.){3}\d{1,3}:)?\d{1,5}(:\d{1,5})?(\/(tcp|udp|sctp))?$/;
+/** @type {(v: string) => boolean} */
 const isPlainForAmbiguousFlag = (v) => PORTS.test(v) || PATH_START.test(v) || PACKAGE_SPEC.test(v);
 
+/** @param {string} word @returns {Redaction} */
 function atom(word) {
   const r = residue(word).replace(IMAGE_DIGEST, "");
   if (/^(&&|;|--?|\d{1,5}(:\d{1,5})?|true|false)?$/i.test(r)) return shown(word);
@@ -79,10 +99,11 @@ function atom(word) {
   return looksLikeName(r) ? shown(word) : hidden;
 }
 
+/** @param {string} value @returns {Redaction} */
 function url(value) {
   const ref = value.match(GIT_REF);
   if (ref) return wrap("", url(ref[1]), ref[2]);
-  const [, scheme, rest] = value.match(/^([a-z][a-z0-9+.:-]*:\/\/)([\s\S]*)$/i);
+  const [, scheme, rest] = /** @type {RegExpMatchArray} */ (value.match(/^([a-z][a-z0-9+.:-]*:\/\/)([\s\S]*)$/i));
   const whole = { text: `${scheme}${REDACTED}`, secret: true };
   let secret = false;
   let userinfo = "";
@@ -97,13 +118,14 @@ function url(value) {
     userinfo = `${referenced ? before : REDACTED}@`;
     after = rest.slice(at + 1);
   }
-  const [, host, path, query, fragment] = after.match(/^([^/?#]*)([^?#]*)(\?[^#]*)?(#[\s\S]*)?$/);
+  const [, host, path, query, fragment] = /** @type {RegExpMatchArray} */ (after.match(/^([^/?#]*)([^?#]*)(\?[^#]*)?(#[\s\S]*)?$/));
   const hostOk = host
     .split(",")
     .every((h) => /^(\[[0-9a-f:.]+\]|([\w.-]|[\u0001\u0002]\d+[\u0001\u0002])*)(:(\d{1,5}|[\u0001\u0002]\d+[\u0001\u0002]))?$/i.test(h));
   if (!hostOk || TOKEN_PREFIX.test(host)) return whole;
   const segments = path.split("/").map((s) => (isPure(s) || (!TOKEN_PREFIX.test(s) && looksLikeName(residue(s))) ? shown(s) : hidden));
   const p = combine(segments, "/");
+  /** @param {string | undefined} part */
   const tail = (part) => {
     if (!part) return shown("");
     const literal = part
@@ -120,7 +142,10 @@ function url(value) {
   return { text: scheme + userinfo + host + p.text + q.text + f.text, secret: secret || p.secret || q.secret || f.secret };
 }
 
-/** `Server=db;Password=x;` style strings. */
+/**
+ * `Server=db;Password=x;` style strings.
+ * @param {string} value
+ */
 function connectionString(value) {
   const parts = value.split(/([;&])/).map((part) => {
     if (/^[;&]?$/.test(part.trim())) return shown(part);
@@ -133,13 +158,20 @@ function connectionString(value) {
   return combine(parts, "");
 }
 
-/** `Name: value` as passed to a header flag: the value is always hidden unless referenced. */
+/**
+ * `Name: value` as passed to a header flag: the value is always hidden unless referenced.
+ * @param {string} value
+ */
 function header(value) {
   const m = value.match(HEADER);
   return m ? wrap(`${m[1]}:${m[2]}`, unlessPure(m[3])) : unlessPure(value);
 }
 
-/** One value: an argument, a word of a shell string, an env or header value. */
+/**
+ * One value: an argument, a word of a shell string, an env or header value.
+ * @param {string} value
+ * @returns {Redaction}
+ */
 function word(value) {
   if (isPure(value)) return shown(value);
   if (TOKEN_PREFIX.test(residue(value))) return hidden;
@@ -157,7 +189,7 @@ function word(value) {
   if (spaced && headerFlag) return wrap(headerFlag[1], header(headerFlag[2]));
 
   if (PATH_START.test(value) && !/\s-|=|:\/\//.test(value)) {
-    const last = value.split(/\s+/).at(-1);
+    const last = /** @type {string} */ (value.split(/\s+/).at(-1));
     if ((!spaced || /[\\/]/.test(last)) && looksLikeName(residue(value))) return shown(value);
     if (!spaced) return hidden;
   }
@@ -198,8 +230,13 @@ function word(value) {
   return atom(value);
 }
 
-/** A command line, where a flag changes what the next word means. */
+/**
+ * A command line, where a flag changes what the next word means.
+ * @param {string[]} words
+ * @returns {Redaction[]}
+ */
 function list(words, inShell = false, redis = false) {
+  /** @type {Redaction[]} */
   const out = [];
   let hideRest = false;
   for (let i = 0; i < words.length; i++) {
@@ -223,15 +260,22 @@ function list(words, inShell = false, redis = false) {
   return out;
 }
 
-/** Masks `${...}` references, judges their defaults, runs `inspect`, restores them. */
+/**
+ * Masks `${...}` references, judges their defaults, runs `inspect`, restores them.
+ * @param {string} value
+ * @param {(masked: string) => Redaction} inspect
+ * @returns {Redaction}
+ */
 function withReferences(value, inspect) {
+  /** @type {string[]} */
   const refs = [];
   let secret = false;
   let masked = value.replaceAll(MARK, "").replaceAll(DEFAULTED, "");
+  /** @type {(text: string) => string} */
   const restore = (text) => text.replace(MARKS, (_, i) => restore(refs[i]));
   for (let previous; previous !== masked; ) {
     previous = masked;
-    masked = masked.replace(/\$\{([^{}]*)\}/g, (ref, body) => {
+    masked = masked.replace(/\$\{([^{}]*)\}/g, (ref, /** @type {string} */ body) => {
       const fallback = body.match(/^([A-Za-z_]\w*)(:?[-=?+])([\s\S]*)$/);
       let display = ref;
       let mark = MARK;
@@ -256,7 +300,10 @@ function withReferences(value, inspect) {
   return { text: restore(result.text), secret: secret || result.secret };
 }
 
-/** True if anything is left once references and an auth scheme are removed. */
+/**
+ * True if anything is left once references and an auth scheme are removed.
+ * @param {unknown} value
+ */
 export function hasLiteral(value) {
   let found = false;
   const { secret } = withReferences(String(value), (masked) => {
@@ -266,16 +313,23 @@ export function hasLiteral(value) {
   return found || secret;
 }
 
+/** @type {(value: unknown) => Redaction} */
 export const redactValue = (value) => withReferences(String(value), word);
 
-/** A whole argument vector. Non-strings can't be classified, so they are hidden. */
+/**
+ * A whole argument vector. Non-strings can't be classified, so they are hidden.
+ * @param {unknown[]} args
+ * @param {unknown} [command]
+ * @returns {Redaction[]}
+ */
 export function redactArgs(args, command = "") {
+  /** @param {unknown} a */
   const isRedis = (a) => typeof a === "string" && REDIS_CLI.test(a);
   return args.map((a, i) => {
     if (typeof a !== "string" && typeof a !== "number") return hidden;
     // Two words of context: a flag, and the name it may have introduced.
     const before = args.slice(Math.max(0, i - 2), i).map(String);
     const redis = isRedis(command) || args.slice(0, i).some(isRedis);
-    return withReferences(String(a), (masked) => list([...before, masked], false, redis).at(-1));
+    return withReferences(String(a), (masked) => /** @type {Redaction} */ (list([...before, masked], false, redis).at(-1)));
   });
 }

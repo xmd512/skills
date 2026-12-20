@@ -18,6 +18,59 @@ export const DEFAULT_STATES = {
   inProduction: "In Production",
 };
 
+/**
+ * @typedef {typeof DEFAULT_STATES} States
+ * @typedef {{ statusField?: string; states?: Partial<States>; skipLabels?: string[] }} Config
+ */
+
+/**
+ * A board item as exported. Project fields arrive under their own names, so
+ * any other key may hold one.
+ * @typedef {object} ExportedItem
+ * @property {string} [id]
+ * @property {number | null} [number]
+ * @property {string | null} [key]
+ * @property {string | null} [repo]
+ * @property {string} [title]
+ * @property {string | null} [url]
+ * @property {string} [type]
+ * @property {string | null} [status]
+ * @property {string[]} [labels]
+ * @property {string} [body]
+ * @property {{ number?: number; repository?: string; title?: string; url?: string; type?: string; body?: string }} [content]
+ */
+
+/** @typedef {(ExportedItem & Record<string, unknown>)[] | { items?: (ExportedItem & Record<string, unknown>)[] }} BoardExport */
+
+/**
+ * @typedef {object} Ticket
+ * @property {string} [id]
+ * @property {number | null} number
+ * @property {string | null} key a Jira or Linear key, when the board has them
+ * @property {string | null} repo
+ * @property {string} title
+ * @property {string | null} url
+ * @property {string} type
+ * @property {unknown} status the status field as exported; only compared with state names
+ * @property {string[]} labels
+ * @property {string} body
+ */
+
+/**
+ * @typedef {{ number: number; body?: string | null; closingIssuesReferences?: { number: number }[] }} OpenPr
+ * @typedef {{ number: number | null; reason: string }} Skip
+ */
+
+/**
+ * @typedef {object} PickOptions
+ * @property {States} [states]
+ * @property {string[]} [skipLabels]
+ * @property {string | null} [repo]
+ * @property {(number | null)[]} [exclude]
+ * @property {Map<number | null, number>} [unmerged]
+ * @property {Set<Ticket>} [considered]
+ */
+
 const USAGE =
   "usage: next-ticket.mjs <board.json> [--repo owner/name] [--parallel N] [--config .agent-loops.json] [--exclude 12,14] [--open-prs prs.json] [--json]";
 
@@ -80,7 +133,10 @@ export function touches(body = "") {
     .filter((p) => p !== null);
 }
 
-/** "./src/app/**" → "src/app". A leading glob gives "", which overlaps everything. */
+/**
+ * "./src/app/**" → "src/app". A leading glob gives "", which overlaps everything.
+ * @param {string} written
+ */
 function pathPrefix(written) {
   const path = written.replace(/`/g, "").trim().replace(/^\.\//, "");
   if (!path) return null;
@@ -89,12 +145,16 @@ function pathPrefix(written) {
   return (glob === -1 ? parts : parts.slice(0, glob)).join("/");
 }
 
+/** @type {(a: string[], b: string[]) => boolean} */
 const overlaps = (a, b) => a.some((x) => b.some((y) => x.startsWith(y) || y.startsWith(x)));
 
 /**
  * Normalise `gh project item-list --format json` (or an already-normal list).
  * gh keys field values by the field name with its first letter lowercased
  * ("Dev Status" arrives as `dev Status`), so the key is matched ignoring case.
+ * @param {BoardExport} exported
+ * @param {{ statusField?: string }} [options]
+ * @returns {Ticket[]}
  */
 export function normalise(exported, { statusField = "Status" } = {}) {
   const items = Array.isArray(exported) ? exported : (exported.items ?? []);
@@ -107,7 +167,7 @@ export function normalise(exported, { statusField = "Status" } = {}) {
     title: i.title ?? i.content?.title ?? "",
     url: i.url ?? i.content?.url ?? null,
     type: i.type ?? i.content?.type ?? "Issue",
-    status: i[Object.keys(i).find((k) => k.toLowerCase() === key)] ?? i.status ?? null,
+    status: i[String(Object.keys(i).find((k) => k.toLowerCase() === key))] ?? i.status ?? null,
     labels: i.labels ?? [],
     body: i.body ?? i.content?.body ?? "",
   }));
@@ -117,8 +177,10 @@ export function normalise(exported, { statusField = "Status" } = {}) {
  * Issue number → the open PR that still closes it, from
  * `gh pr list --state open --json number,body,closingIssuesReferences`.
  * The body is read too: GitHub lists no closing issues for a stacked PR.
+ * @param {OpenPr[]} [prs]
  */
 export function unmergedWork(prs = []) {
+  /** @type {Map<number, number>} */
   const out = new Map();
   for (const pr of prs) {
     const linked = (pr.closingIssuesReferences ?? []).map((i) => i.number);
@@ -128,9 +190,13 @@ export function unmergedWork(prs = []) {
   return out;
 }
 
+/** @type {(repo: string | null, number: number | null) => string} */
 const keyOf = (repo, number) => `${repo ?? ""}#${number}`;
 
-/** GitHub owner and repo names ignore case. An item without a repo matches any. */
+/**
+ * GitHub owner and repo names ignore case. An item without a repo matches any.
+ * @type {(item: Ticket, repo: string | null) => boolean}
+ */
 const inRepo = (item, repo) => !repo || !item.repo || item.repo.toLowerCase() === repo.toLowerCase();
 
 /**
@@ -138,15 +204,24 @@ const inRepo = (item, repo) => !repo || !item.repo || item.repo.toLowerCase() ==
  * an issue (not a PR or draft), belongs to `repo` (if given), isn't an epic or
  * excluded, owes no inputs, and every dependency on this board (same repo) is
  * In Production, or Done with no open PR still closing it (`unmerged`).
+ * @param {Ticket[]} items
+ * @param {PickOptions} [options]
+ * @returns {{ next: Ticket | null; skipped: Skip[] }}
  */
 export function pickNext(items, { states = DEFAULT_STATES, skipLabels = ["epic"], repo = null, exclude = [], unmerged = new Map(), considered = new Set() } = {}) {
+  /** @type {Map<string, Ticket>} */
   const byKey = new Map(items.filter((i) => i.number != null).map((i) => [keyOf(i.repo, i.number), i]));
   for (const i of items) if (i.key) byKey.set(i.key, i);
+  /** @param {Ticket} item @param {string | number} ref */
   const find = (item, ref) => byKey.get(typeof ref === "string" ? ref : keyOf(item.repo, ref));
+  /** @param {string} key */
   const project = (key) => key.slice(0, key.lastIndexOf("-"));
-  const projects = new Set(items.filter((i) => i.key).map((i) => project(i.key)));
+  const projects = new Set(items.filter((i) => i.key).map((i) => project(/** @type {string} */ (i.key))));
+  /** @param {string | number} ref */
   const label = (ref) => (typeof ref === "string" ? ref : `#${ref}`);
+  /** @param {Ticket} dep */
   const finished = (dep) => dep.status === states.inProduction || (dep.status === states.done && !unmerged.has(dep.number));
+  /** @type {Skip[]} */
   const skipped = [];
   for (const item of items) {
     if (item.status !== states.backlog || item.type !== "Issue" || considered.has(item)) continue;
@@ -170,7 +245,8 @@ export function pickNext(items, { states = DEFAULT_STATES, skipLabels = ["epic"]
       return dep ? !finished(dep) : typeof n === "string" && projects.has(project(n));
     });
     if (open.length) {
-      const why = (n) => (find(item, n)?.status === states.done ? `${label(n)} (PR #${unmerged.get(find(item, n).number)} not merged)` : label(n));
+      /** @param {string | number} n */
+      const why = (n) => (find(item, n)?.status === states.done ? `${label(n)} (PR #${unmerged.get(/** @type {Ticket} */ (find(item, n)).number)} not merged)` : label(n));
       skipped.push({ number: item.number, reason: `waiting on ${open.map(why).join(", ")}` });
       continue;
     }
@@ -184,12 +260,18 @@ export function pickNext(items, { states = DEFAULT_STATES, skipLabels = ["epic"]
  * depends on another in the batch, and their declared Touches don't overlap.
  * A ticket without a Touches line only runs alone, because its blast radius
  * is unknown.
+ * @param {Ticket[]} items
+ * @param {number} n
+ * @param {PickOptions} [opts]
  */
 export function pickBatch(items, n, opts = {}) {
+  /** @type {Ticket[]} */
   const batch = [];
   // Every item stays visible to dependency lookups, so a ticket left out for a
   // clash still blocks the tickets that depend on it.
+  /** @type {Set<Ticket>} */
   const considered = new Set();
+  /** @type {Skip[]} */
   let skipped = [];
   while (batch.length < n) {
     const { next, skipped: s } = pickNext(items, { ...opts, considered });
@@ -205,11 +287,13 @@ export function pickBatch(items, n, opts = {}) {
   return { batch, skipped };
 }
 
+/** @param {string} message @returns {never} */
 function fail(message, code = 1) {
   console.error(message);
   process.exit(code);
 }
 
+/** @param {string} path @param {string} what */
 function readJson(path, what) {
   let text;
   try {
@@ -227,6 +311,7 @@ function readJson(path, what) {
 // argv[1] keeps symlinks and import.meta.url resolves them.
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
+  /** @param {string} flag */
   const valueOf = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
   const flagsWithValues = new Set(["--repo", "--parallel", "--config", "--exclude", "--open-prs"]);
   const file = args.find((a, i) => !a.startsWith("--") && !flagsWithValues.has(args[i - 1]));
@@ -238,6 +323,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     if (!Number.isInteger(n) || n < 1) fail("--parallel needs a positive integer, e.g. --parallel 3", 2);
   }
   const cfgPath = valueOf("--config") ?? ".agent-loops.json";
+  /** @type {Config} */
   const cfg = existsSync(cfgPath) ? readJson(cfgPath, "Config") : {};
   const exclude = (valueOf("--exclude") ?? "")
     .split(",")
@@ -250,13 +336,14 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     skipLabels: cfg.skipLabels ?? ["epic"],
     repo: valueOf("--repo") ?? null,
     exclude,
-    unmerged: valueOf("--open-prs") ? unmergedWork(readJson(valueOf("--open-prs"), "Open PR list")) : new Map(),
+    unmerged: valueOf("--open-prs") ? unmergedWork(readJson(/** @type {string} */ (valueOf("--open-prs")), "Open PR list")) : new Map(),
   };
   const { batch, skipped } = pickBatch(items, n, opts);
   const next = batch[0] ?? null;
   const backlog = items.filter((i) => i.status === opts.states.backlog && inRepo(i, opts.repo));
 
   if (args.includes("--json")) {
+    /** @param {Ticket} t */
     const brief = (t) => ({ number: t.number, title: t.title, url: t.url, repo: t.repo });
     console.log(JSON.stringify({ next: next && brief(next), batch: batch.map(brief), skipped }));
   } else {

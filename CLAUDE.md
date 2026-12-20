@@ -17,7 +17,7 @@ Node 22 (scripts only, no dependencies). Claude Code ≥ 2.1.269 for `claude plu
 - `docs/terminal-style.md`: how skills print in a terminal (open header, progress lines, marks, summary card); each skill's own copy is `references/output-style.md`
 
 ## Commands
-`npm run check` · `claude plugin validate --strict .` · `claude plugin eval plugins/<name>`
+`npm run check` · `npm run typecheck` · `claude plugin validate --strict .` · `claude plugin eval plugins/<name>`
 
 ## Conventions
 - `SKILL.md` frontmatter: only spec keys (`name`, `description`, `license`, `compatibility`, `metadata`, `allowed-tools`). `name` is kebab-case and matches the folder; `description` is ≤ 1024 chars and says *when* to use it.
