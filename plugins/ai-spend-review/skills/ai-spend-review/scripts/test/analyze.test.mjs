@@ -345,3 +345,61 @@ test("a bare total column is not taken as spend", () => {
   const f = inline("date,model,total_tokens,total\n2026-11-01,m,100,100\n");
   assert.throws(() => analyze([f]), /no cost column.*--map/s);
 });
+
+// --- Gaps in the data ------------------------------------------------------
+
+test("blank numeric cells are unknown, not zero", () => {
+  const cache = analyze([inline("model,requests,input_tokens,cache_read_tokens,cost\nm,100,2000000,,5\n")]);
+  assert.ok(!cache.waste.some((w) => w.type === "no-caching"));
+  assert.ok(cache.notChecked.some((n) => n.check === "no-caching (m)" && /cache_read/.test(n.needs)));
+  assert.equal(cache.total.cacheRead, undefined);
+  assert.deepEqual(cache.incomplete, ["cache_read"]);
+  assert.match(formatReport(cache), /Not totalled.*cache_read/);
+  const perRequest = analyze([inline("model,requests,input_tokens,cache_read_tokens,cost\nm,,2000000,0,5\n")]);
+  assert.equal(perRequest.waste.find((w) => w.type === "no-caching").avgInputPerRequest, null);
+  const tier = analyze([inline("model,requests,output_tokens,cost\nclaude-opus-4,100,,5\n")]);
+  assert.equal(tier.waste.find((w) => w.type === "model-tier").avgOutputPerRequest, null);
+  const errors = analyze([inline("team,requests,errors,cost\na,100,30,5\na,,30,5\n")]);
+  assert.ok(!errors.waste.some((w) => w.type === "errors"));
+  assert.ok(errors.notChecked.some((n) => n.check === "errors (a)" && /requests/.test(n.needs)));
+});
+
+test("cost cells in different currency symbols stop the run", () => {
+  assert.throws(() => analyze([inline("model,cost\nm,$12\nm,€5\n")]), /currenc/i);
+  assert.equal(analyze([inline("model,cost\nm,$12\nm,USD 5\n")]).total.cost, 17);
+});
+
+test("too few days of history is reported as a runaway check that did not run", () => {
+  const a = analyze([inline("date,cost\n2026-01-01,1\n2026-01-02,100\n")]);
+  assert.ok(a.notChecked.some((n) => n.check === "runaway" && n.needs.includes(`more than ${THRESHOLDS.spikeMinHistoryDays} days`)));
+});
+
+test("values in a user column are masked, since they name people", () => {
+  for (const header of ["user", "user_id"]) {
+    const a = analyze([inline(`${header},cost\njsmith,1\n`)]);
+    assert.notEqual(a.breakdowns.team[0].key, "jsmith", header);
+  }
+});
+
+test("a timestamp with an explicit zone lands on the same day on every machine", () => {
+  const module = join(fixtures, "..", "..", "analyze.mjs");
+  const script = `const { parseDate } = await import(${JSON.stringify(module)}); console.log(parseDate("Sun, 01 Nov 2026 23:30:00 GMT"), parseDate("01-Nov-2026"));`;
+  for (const TZ of ["Pacific/Auckland", "America/Los_Angeles"]) {
+    const r = spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", env: { ...process.env, TZ } });
+    assert.equal(r.stdout.trim(), "2026-11-01 2026-11-01", `${TZ} ${r.stderr}`);
+  }
+});
+
+test("a repeated header reads the first column, the one that was mapped", () => {
+  assert.equal(analyze([inline("model,cost,model\nx,1,y\n")]).breakdowns.model[0].key, "x");
+});
+
+test("a very large number of distinct keys still renders", () => {
+  const a = analyze([inline("team,cost\nt,1\n")]);
+  a.breakdowns.team = Array.from({ length: 200_000 }, (_, i) => ({ key: `t${i}`, cost: 1, share: 0 }));
+  assert.doesNotThrow(() => formatReport(a));
+});
+
+test("errors name the line in the file, counting blank and multi-line rows", () => {
+  assert.throws(() => analyze([inline('model,cost\n"a\nb",1\n\nm,"1,5"\n')]), /row 5/);
+});

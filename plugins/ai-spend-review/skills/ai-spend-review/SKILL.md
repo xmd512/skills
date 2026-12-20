@@ -14,7 +14,7 @@ Turn LLM billing or usage exports into a spend report with evidence, then a shor
 
 ## 1. Locate the data (local only)
 - Use the CSV paths the user gives, or look for `*.csv` in the folder they name. Confirm which files to read if there are several.
-- If the CSV is pasted into the chat, write it unchanged to a temporary file (scratchpad or OS temp dir) and analyse that file.
+- If the CSV is pasted into the chat, write it to a temporary file (scratchpad or OS temp dir), analyse that file, then delete it. Keep the rows unchanged, except that API keys or secrets must be replaced with distinct placeholders before writing.
 - Read locally. Never upload, send or paste the data into an external service. Don't ask for real billing data in examples; use the user's files only.
 - No export yet? Point to [references/providers.md](references/providers.md) for where each provider's export lives and which grouping (workspace, project, API key) gives team attribution.
 
@@ -57,4 +57,4 @@ Fill [references/policy-template.md](references/policy-template.md): owners, bud
 ## Guard rails
 - Read-only. Don't change provider settings, keys or budgets; recommend and let the user act.
 - Don't name individual people from user or email columns in the summary unless asked; aggregate to team or key.
-- Never print API keys or secrets that appear in the data. The script masks emails, key-like values and raw `api_key` columns (distinct values stay distinct rows); quote its labels, not the raw cells.
+- Never print API keys or secrets that appear in the data. The script masks emails, key-like values, raw `api_key` columns and `user` / `user_id` columns (distinct values stay distinct rows); quote its labels, not the raw cells.

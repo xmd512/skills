@@ -15,5 +15,6 @@ Default regex (case-insensitive): Claude Opus, GPT-4 (original and Turbo), GPT-4
 ## Integrity rules
 - Totals are sums of the cost column; breakdowns are sums of the same rows, so they add up to the total (to the cent, allowing rounding).
 - Rows whose cost cell isn't a number are skipped and counted, never filled in.
-- Mixed currencies stop the run (exit 1): split the files by currency.
+- Blank cells are unknown, not zero: a check that needs them is skipped for that model or team and listed under "Checks not run" (the model-tier check still flags on share, without the output figure).
+- Mixed currencies, in a currency column or as symbols in cost cells, stop the run (exit 1): split the files by currency.
 - The text report is a rendering of the analysis object. A unit test checks that every number in it appears in the analysis.
