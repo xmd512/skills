@@ -13,7 +13,7 @@ const dirs = (...parts) => readdirSync(join(root, ...parts), { withFileTypes: tr
 
 // Plugins that follow the style; each of their skills must carry it.
 // Add a plugin here once its skills have an Output style (docs/terminal-style.md).
-const STYLED = ["compliance"];
+const STYLED = ["compliance", "agent-a11y"];
 // A plugin README shows the look under one of these headings.
 const EXAMPLE_HEADINGS = ["## Example run", "## Example chat output"];
 const WIDTH = 72;

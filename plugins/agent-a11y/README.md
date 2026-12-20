@@ -66,6 +66,98 @@ Agent-readiness audit: https://xavier.engineering/
 Score: 14/14 (100%) · critical: all pass
 ```
 
+## Example chat output
+
+An illustrative run, written by hand to show the format. The site and the results are made up; this is not output from a real audit. In a terminal the fenced parts are monospace and the rest is ordinary text. Ask for "plain" or "quiet" output to drop the card, Usher, the progress lines and the emoji.
+
+> Is https://example.com ready for AI agents?
+
+🚪 **agent-a11y**
+
+```text
+╭────────────────────────────────────────────────────────────╮
+│ agent-a11y                           Usher, Front of house │
+│ target  https://example.com/                               │
+│ mode    audit, read-only: GET requests only                │
+│ note    every finding carries its URL and its evidence     │
+╰────────────────────────────────────────────────────────────╯
+
+   _*_       ╭───────────────────────────────────╮
+ ( o o )     │ As an agent sees it: example.com. │
+ (  w  )_|>  ╰───────────────────────────────────╯
+  |   |
+  "   "
+```
+
+`[□□□□□□□□□] 0/9  Running all nine checks at once on https://example.com/`
+
+```text
+[PASS] robots.txt allows AI crawlers (critical)
+       https://example.com/robots.txt
+       no AI crawler is blocked at /
+[FAIL] /llms.txt (critical)
+       https://example.com/llms.txt
+       200 with content-type text/html: the site's catch-all page
+       Fix: serve a text file with an H1, a summary and links
+[WARN] JSON-LD entities (critical)
+       https://example.com/
+       1 node: Organization; no WebSite
+       Fix: add a WebSite node with name and url to the @graph
+       (six more checks follow in the same shape)
+```
+
+```text
+   _*_       ╭────────────────────────────────────────╮
+ ( O O )     │ /llms.txt answers with HTML, not text. │
+ (  w  )_|>  ╰────────────────────────────────────────╯
+  |   |
+  "   "
+```
+
+```text
+#  Check                                  Critical  Status
+────────────────────────────────────────────────────────────────
+1  robots.txt allows AI crawlers          yes       PASS
+2  /llms.txt                              yes       FAIL
+3  JSON-LD entities                       yes       WARN
+4  No noindex on the page                 yes       PASS
+5  Content readable without JavaScript    yes       PASS
+6  /llms-full.txt                         no        FAIL
+7  Markdown twins                         no        FAIL
+8  sitemap.xml with lastmod               no        WARN
+9  MCP endpoint (read-only)               optional  skipped
+────────────────────────────────────────────────────────────────
+Score: 7.5/13 (58%) · critical: 1 failing
+[█████░░░░░]
+```
+
+```text
+   _*_       ╭──────────────────────────────────────╮
+ ( O O )     │ 1 critical check fails. Start there. │
+ (  w  )_|>  │ This way, please.                    │
+  |   |      ╰──────────────────────────────────────╯
+  "   "
+```
+
+Top three fixes
+1. Serve `/llms.txt` as text with an H1, a summary and links.
+2. Add a WebSite node to the JSON-LD `@graph`.
+3. Add markdown twins: `<page>.md` and `Accept: text/markdown`.
+
+agent-a11y on https://example.com/: 3 pass, 2 warn, 3 fail, 0 not checked; score 7.5/13 (58%); 1 critical failing. The MCP check was skipped: no endpoint.
+
+```text
+╭────────────────────────────────────────────────────────────╮
+│ agent-a11y                                      2026-12-20 │
+│ target  https://example.com/                               │
+│ checks  3 pass · 2 warn · 3 fail · 0 not checked           │
+│ score   7.5/13 (58%)                                       │
+│         critical: 1 failing                                │
+│ top     serve /llms.txt as text, not the catch-all page    │
+│ agent-readiness audit · checked by Usher                   │
+╰────────────────────────────────────────────────────────────╯
+```
+
 ## What's inside
 - `skills/agent-a11y/SKILL.md`: the two modes, the check table and the guard rails
 - `references/checks.md`: the rule, scoring and fix for each check
