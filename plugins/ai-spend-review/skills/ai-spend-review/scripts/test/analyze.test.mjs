@@ -210,3 +210,14 @@ test("CLI: --json prints the analysis as JSON", () => {
   assert.equal(r.code, 0);
   assert.equal(JSON.parse(r.stdout).total.cost, 146.63);
 });
+
+test("an Anthropic cost report's amount is in cents and is converted to dollars, and the report says so", () => {
+  const a = analyzeFiles(["anthropic-cost-report.csv"]);
+  assert.equal(a.total.cost, 130.01);
+  assert.match(formatReport(a), /converted from cents/i);
+});
+
+test("a plain amount column without cost_type is left as written", () => {
+  const rows = parseCsv("date,amount,currency\n2026-11-01,12345,USD\n");
+  assert.equal(mapColumns(rows[0]).amountInCents, undefined);
+});

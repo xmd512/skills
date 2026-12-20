@@ -9,7 +9,7 @@ Sources: [Usage and Cost Analytics API](https://platform.claude.com/docs/en/mana
 
 | Concept | Field |
 | --- | --- |
-| Cost | `amount`, `currency` (cost report). The API reference's example reads the amount as cents; divide by 100 if so. |
+| Cost | `amount`, `currency` (cost report). The amount is in **cents** ([Cost API](https://platform.claude.com/docs/en/manage-claude/usage-cost-api#cost-api)). `analyze.mjs` detects this export (`amount` next to `cost_type`) and converts it. |
 | Model | `model` |
 | Team | `workspace_id`; `api_key_id` (usage report) |
 | Date | `starting_at` (bucket start) |

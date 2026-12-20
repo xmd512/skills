@@ -200,6 +200,12 @@ function sumBy(rows, keyOf) {
  * Analyse loaded files. Pure: same input, same output.
  * opts.group: dimensions to combine, e.g. ["team", "model"]. opts.topTier: RegExp.
  */
+/** The legacy cost_report export: an `amount` column next to `cost_type`. */
+const isAnthropicCostReport = (f) => {
+  const headers = Object.keys(f.records[0] ?? {}).map((h) => h.toLowerCase());
+  return f.mapping.cost?.toLowerCase() === "amount" && headers.includes("cost_type");
+};
+
 export function analyze(files, opts = {}) {
   const topTier = opts.topTier ?? TOP_TIER;
   const has = (field) => files.every((f) => f.mapping[field]);
@@ -210,12 +216,17 @@ export function analyze(files, opts = {}) {
   let skipped = 0;
   let invalidDates = 0;
   const currencies = new Set();
+  const converted = [];
   for (const f of files) {
     const m = f.mapping;
     const usdHeader = /usd/i.test(m.cost);
+    // Anthropic's cost report gives `amount` in the currency's lowest unit (cents).
+    const inCents = isAnthropicCostReport(f);
+    if (inCents) converted.push(f.file);
     for (const rec of f.records) {
-      const cost = parseNumber(rec[m.cost]);
-      if (cost === null) { skipped++; continue; }
+      const raw = parseNumber(rec[m.cost]);
+      if (raw === null) { skipped++; continue; }
+      const cost = inCents ? raw / 100 : raw;
       const num = (field) => (m[field] ? parseNumber(rec[m[field]]) ?? 0 : null);
       const label = (field) => (m[field] ? String(rec[m[field]]).trim() || "(blank)" : null);
       let date = null;
@@ -312,6 +323,7 @@ export function analyze(files, opts = {}) {
     rows: rows.length,
     skipped,
     invalidDates,
+    converted,
     currency: currencies.size === 1 ? [...currencies][0] : null,
     period: days.length ? { from: days[0], to: days.at(-1), days: days.length } : null,
     total,
@@ -332,6 +344,7 @@ export function formatReport(a) {
   out.push(`Files: ${a.files.map((f) => `${f.file} (${int(f.rows)} rows)`).join(", ")}`);
   if (a.skipped) out.push(`Skipped rows with no numeric cost: ${int(a.skipped)}`);
   if (a.invalidDates) out.push(`Rows with an unreadable date: ${int(a.invalidDates)}`);
+  if (a.converted.length) out.push(`Converted from cents (Anthropic cost report): ${a.converted.join(", ")}`);
   if (a.period) out.push(`Period: ${a.period.from} to ${a.period.to} (${int(a.period.days)} days with data)`);
   out.push(`Total: ${money(a.total.cost)}${cur}${a.currency ? "" : " (currency not stated in the data)"}`);
   const usage = [["input", "input"], ["output", "output"], ["cacheRead", "cache read"], ["cacheWrite", "cache write"], ["requests", "requests"], ["errors", "errors"]]
