@@ -215,6 +215,12 @@ test("a plugin.json whose name differs says both names and which file to edit", 
   assert.ok(has(validateRepo(root), "plugins/demo/.claude-plugin/plugin.json", '"other"', '"demo"'));
 });
 
+test("a plugin folder must be named after its marketplace entry", () => {
+  const root = repo();
+  write(root, ".claude-plugin/marketplace.json", JSON.stringify({ name: "mp", owner: { name: "o" }, plugins: [{ name: "demo-two", source: "./plugins/demo", description: "Demo" }] }));
+  assert.ok(has(validateRepo(root), 'plugin "demo-two"', 'folder is "demo"'));
+});
+
 test("a listed plugin without plugin.json, README or a skill names each missing file", () => {
   const root = repo();
   rmSync(join(root, "plugins/demo/.claude-plugin/plugin.json"));

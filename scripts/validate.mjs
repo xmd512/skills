@@ -108,6 +108,7 @@ export function validateRepo(root) {
     const dir = join(root, p.source ?? "");
     const at = rel(root, dir);
     const manifest = join(dir, ".claude-plugin/plugin.json");
+    if (p.source?.startsWith("./") && basename(dir) !== p.name) errors.push(`${who}: its folder is "${basename(dir)}"; the folder, the entry name and plugin.json name must be the same. Rename one of them`);
     if (!existsSync(manifest)) errors.push(`${at}/.claude-plugin/plugin.json: not found. Create it with at least {"name": "${p.name}"}`);
     else {
       const name = readJson(manifest, `${at}/.claude-plugin/plugin.json`, errors)?.name;
