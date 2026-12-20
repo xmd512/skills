@@ -74,7 +74,7 @@ reason: <the gate script's reason, unchanged>
 ================================================================
 ```
 
-A question for the user (the confirmation before a run with no URL, or a finding that needs their judgement) uses the same block, and the run waits for the answer:
+A question for the user uses the same block. The confirmation before a run with no URL stops the run until it is answered. A finding that needs their judgement does not: that PR stays unmerged, the run carries on with the PRs that do not depend on it, and the question is repeated in the final table:
 
 ```text
 ================================================================

@@ -87,7 +87,7 @@ privacy-policy-check on <repo>: <n> <outcome word>
 
 - **Line 1**, complete in words: the skill, the repository's short name, the headline count and the outcome word. Pick the first that applies: `<n> blocker`, `<n> should fix`, `<n> worth a look`, or `clear, 0 findings`. With no repository (a URL was reviewed), leave `on <repo>` out. It describes this checklist run; it never says the project complies with anything.
 - **`marks`:** the number of findings per severity and of items that could not be verified, then the number of clear areas; as many per row as fit. Each mark keeps its word.
-- **`areas`:** how many areas were checked and how many are not clear. An area that does not apply is left out of both and out of the strip.
+- **`areas`:** how many areas were checked and how many are not clear. An area that does not apply is left out of both and out of the strip, so name each skipped area on one line just above the card, `Does not apply: <area>, <area>`, so the strip can still be read by position.
 - **`run`:** one mark per area, in this order: Scope · Data collected · Vendors and third parties · Cookies and storage · Retention · Legal basis · Rights and contact · Effective date · Children's data · International transfers · Security and other promises. The mark is the worst in that area; `*` when it is clear.
 - **Named rows:** only the areas that are not clear, most severe first. At most four rows; if there are more, three and `+<n> more`.
 - **`time`:** how long the run took, if you know; leave the row out otherwise.

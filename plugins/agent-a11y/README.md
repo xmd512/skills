@@ -89,11 +89,12 @@ An illustrative run, written by hand to show the format. The site and the result
        https://example.com/llms.txt
        200 with content-type text/html: the site's catch-all page
        Fix: serve a text file with an H1, a summary and links
+       (/llms-full.txt and the markdown twins print here)
 [WARN] JSON-LD entities (critical)
        https://example.com/
        1 node: Organization; no WebSite
        Fix: add a WebSite node with name and url to the @graph
-       (six more checks follow in the same shape)
+       (four more checks follow in the same shape)
 ```
 
 ```text
@@ -107,7 +108,7 @@ agent-a11y: 3 FAIL, 1 critical
    score  7.5 of 13 (58%)
    marks  x 1 blocker  ! 2 should fix  o 2 worth a look
           ? 1 could not verify  * 3 clear
-     run  * x o * * ! ! o ?
+     run  * x ! ! o * * o ?
     time  12s
 ── agent-a11y ───────────────────────────── safe to share ──
 ```
