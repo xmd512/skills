@@ -8,7 +8,7 @@ Sources: [gh project manual](https://cli.github.com/manual/gh_project) · [Proje
 
 ## Board
 - Columns: `gh project field-list <n> --owner <o> --format json` (Status options and their IDs)
-- Items: `gh project item-list <n> --owner <o> --format json --limit 500` (feeds `next-ticket.mjs`)
+- Items: `gh project item-list <n> --owner <o> --format json --limit 5000` (feeds `next-ticket.mjs`)
 - Move a card: `gh project item-add <n> --owner <o> --url <issue> --format json --jq .id` (idempotent; returns the item ID), then `gh project item-edit --project-id <PVT_…> --id <item> --field-id <status field> --single-select-option-id <option>`
 - GraphQL: `updateProjectV2ItemFieldValue` with `value: { singleSelectOptionId }`
 

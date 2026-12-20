@@ -90,7 +90,7 @@ export function describeServer(name, cfg, source, scope) {
   if (cfg.command) {
     const command = redactValue(cfg.command);
     if (command.secret) literalSecrets.push("command");
-    const args = redactArgs(Array.isArray(cfg.args) ? cfg.args : []);
+    const args = redactArgs(Array.isArray(cfg.args) ? cfg.args : [], cfg.command);
     args.forEach((a, i) => a.secret && literalSecrets.push(`args[${i}]`));
     target = [command.text, ...args.map((a) => a.text)].join(" ");
   }

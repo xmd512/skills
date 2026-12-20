@@ -4,7 +4,7 @@ The building blocks are the same everywhere; only the wiring changes. Keep one c
 
 | Block | Static site generators (Astro, Eleventy, Hugo, Jekyll) | Server frameworks (Remix/React Router, SvelteKit, Nuxt, Rails, Django, Laravel) |
 |---|---|---|
-| robots.txt | static file in `public/` naming the AI crawlers | static file or a route |
+| robots.txt | static file in `public/` naming the AI crawlers (keep the `*` group's `Disallow` lines in their group) | static file or a route |
 | sitemap | the framework's sitemap plugin; set `lastmod` from content dates | sitemap route from the content source |
 | JSON-LD | a layout partial that renders `<script type="application/ld+json">` from page data | same, in the base template |
 | llms.txt / llms-full.txt | a build-time endpoint or generated file (Astro endpoint `src/pages/llms.txt.ts`, Eleventy template with `permalink: /llms.txt`, Hugo output format) | a GET route returning `text/plain` |
