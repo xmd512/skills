@@ -1,5 +1,5 @@
 ---
-name: agent-ready-site
+name: agent-a11y
 description: Audit and fix how well a website works for AI agents, LLMs and answer engines (AEO/GEO, "agent readiness"). Use whenever asked why a site doesn't show up in ChatGPT, Claude, Perplexity or Google AI answers; to audit or score a URL, robots.txt, HTML page or llms.txt for AI agents; to check or add llms.txt / llms-full.txt, markdown versions of pages (.md URLs, Accept text/markdown), JSON-LD / schema.org entities, robots.txt rules for AI crawlers (GPTBot, ClaudeBot, PerplexityBot, Google-Extended...), sitemap lastmod, noindex, server-rendered content, or a read-only MCP endpoint for a website. Fix mode adds these building blocks to a repo the user owns (Next.js App Router first, other frameworks too), tests first.
 license: MIT
 compatibility: Audit of a live URL runs scripts/audit.mjs (Node 22+, network). Pasted content can be audited with no tools. Fix mode needs a repo the user owns; the recipe targets Next.js App Router.
@@ -8,7 +8,7 @@ metadata:
   version: "0.1.0"
 ---
 
-# agent-ready-site
+# agent-a11y
 
 Make a site legible to AI agents: crawlers may fetch it, every page has a clean text version, entities are machine-readable, and nothing important needs JavaScript. Two modes: **Audit** (any site, read-only) and **Fix** (a repo the user owns).
 
