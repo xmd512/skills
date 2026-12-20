@@ -6,12 +6,20 @@ A list of things to compare, not a statement of what any law requires. Typical s
 
 | Looking for | Where to look |
 | --- | --- |
-| The policy | Content files, routes or pages named `privacy`, `legal`, `policy`; CMS exports; footer links |
-| Personal data taken in | Form components and their fields, request schemas and validators, API and webhook handlers, database schema and migrations, file uploads |
+| The policy | Content files, routes or pages named `privacy`, `legal`, `policy`; CMS exports; footer links. The file's history, if a shell is available, shows when it last changed |
+| Privacy statements outside the policy | Form hints and microcopy, FAQ, API and tool descriptions, README, comments that end up in public docs |
+| Personal data taken in | Form components and their fields, request schemas and validators, API and webhook handlers, database schema and migrations, file uploads; `mailto:` links, booking links and externally hosted forms that collect data outside the code |
 | Data written out | Logger calls, analytics `track`/`identify`/`capture` calls, error reporting context, audit tables, exports |
-| Third parties | Dependency manifest and lockfile, `<script src>` and `<iframe>` hosts, imports of SDKs, environment variable names (keys, DSNs, IDs), CSP allowlists, `fetch` calls to other hosts, web fonts, embeds, payment and auth providers |
+| Third parties | Dependency manifest and lockfile, `<script src>` and `<iframe>` hosts, imports of SDKs, environment variable names (keys, DSNs, IDs), CSP allowlists, `fetch` calls to other hosts, web fonts, embeds, payment and auth providers; the hosting platform and mail provider implied by deployment configuration, CI workflows and contact addresses |
 | Cookies and storage | `Set-Cookie`, `cookies()` helpers, `document.cookie`, `localStorage`, `sessionStorage`, IndexedDB, session and auth libraries |
 | Retention | Scheduled jobs, TTL settings, `deleted_at` columns, log and backup configuration in the repo |
+
+## 0. Scope
+
+| Check | Finding when | Typical severity |
+| --- | --- | --- |
+| The policy covers the thing this repo is | The policy describes a product, integration or account system with no code in the repo, or never mentions what the repo actually does | should fix; whether the other system exists is could not verify |
+| Every way the site takes in personal data is covered | A contact form, brief or enquiry flow, API or `mailto:` route exists and no section of the policy fits it | blocker when it is the main way the site receives personal data; otherwise should fix |
 
 ## 1. Data collected
 
@@ -20,6 +28,8 @@ A list of things to compare, not a statement of what any law requires. Typical s
 | Every personal data field the code takes in is covered by a category in the policy | A field (phone, date of birth, location, payment detail, uploaded file, IP address, device ID) is collected and no category covers it | should fix; blocker if the policy says it is *not* collected |
 | Data the policy says is collected is actually collected | The policy lists data the code never takes in | worth a look |
 | Data collected automatically is mentioned | Logs, analytics or error reports capture IP address, user agent, URLs with identifiers, or request bodies and the policy is silent | should fix |
+| Hosting-level logs are mentioned | The site is hosted on a platform that keeps request logs and the policy is silent | worth a look; what the platform logs is could not verify |
+| Statements made outside the policy hold, and agree with it | Microcopy or docs say "never stored", "stays in your browser" or "not shared" and the code stores, logs or forwards the data; or the policy says something different | blocker if the code contradicts the statement; worth a look if only the policy is silent |
 | Sensitive data is called out | Health, biometric, precise location, financial, government ID or similar data is collected with no specific mention | blocker; *jurisdiction* |
 | Each purpose in the policy has matching code, and each use in code has a purpose | Data is used for something (marketing, profiling, model training) the policy does not state | blocker |
 
@@ -98,5 +108,15 @@ Banner behaviour itself belongs to `cookie-consent-check`.
 | A location claim holds | The policy says data stays in one region and the code or configuration points elsewhere (region settings, vendor hosts) | blocker if clearly contradicted; otherwise could not verify |
 | The policy names a mechanism for transfers | It mentions transfers with no safeguard named | worth a look; the mechanism itself is could not verify |
 
+## 10. Security and other promises
+
+| Check | Finding when | Typical severity |
+| --- | --- | --- |
+| Security statements match what the code shows | The policy says data is encrypted, access is restricted or audits are done, and the code shows the opposite (plain-text secrets or personal data, an open endpoint) | blocker if contradicted; otherwise could not verify |
+| Promised response times and notices have an owner | The policy promises a reply within a stated time, or notice of changes, and nothing in the repo or supplied by the user shows who does it | worth a look; could not verify |
+| Statements about agreements with providers | The policy says every provider is under an agreement | could not verify: ask who holds the contracts. Never assume either way |
+
+List each promise with its line so that someone can confirm it. Do not report a promise as kept or broken without evidence.
+
 ## Always "could not verify" from a repo alone
-Vendor dashboard settings (retention, IP masking, data region, ad features); tags inside a tag manager; signed agreements; what a vendor's script collects after loading; whether a contact mailbox is read; whether the published page matches the source.
+Vendor dashboard settings (retention, IP masking, data region, ad features); tags inside a tag manager; signed agreements; what a vendor's script collects after loading; whether a contact mailbox is read; whether the published page matches the source; hosting platform logs and dashboard-enabled analytics; which provider hosts a mailbox; whether a service the policy describes runs in another system.

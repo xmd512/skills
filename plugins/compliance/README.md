@@ -69,16 +69,18 @@ Could not verify
 - Where Resend and Sentry store data: vendor dashboard settings.
 
 Summary
-| Area                      | Status           | Blocker | Should fix | Worth a look | Could not verify |
-| Data collected            | could not verify | 0       | 0          | 0            | 1                |
-| Vendors and third parties | findings         | 1       | 2          | 0            | 1                |
-| Cookies and storage       | ok               | 0       | 0          | 0            | 0                |
-| Retention                 | could not verify | 0       | 0          | 0            | 1                |
-| Legal basis               | ok               | 0       | 0          | 0            | 0                |
-| Rights and contact        | ok               | 0       | 0          | 0            | 0                |
-| Effective date            | findings         | 0       | 1          | 0            | 0                |
-| Children's data           | ok               | 0       | 0          | 0            | 0                |
-| International transfers   | could not verify | 0       | 0          | 0            | 1                |
+| Area                        | Status           | Blocker | Should fix | Worth a look | Could not verify |
+| Scope                       | ok               | 0       | 0          | 0            | 0                |
+| Data collected              | could not verify | 0       | 0          | 0            | 1                |
+| Vendors and third parties   | findings         | 1       | 2          | 0            | 1                |
+| Cookies and storage         | ok               | 0       | 0          | 0            | 0                |
+| Retention                   | could not verify | 0       | 0          | 0            | 1                |
+| Legal basis                 | ok               | 0       | 0          | 0            | 0                |
+| Rights and contact          | ok               | 0       | 0          | 0            | 0                |
+| Effective date              | findings         | 0       | 1          | 0            | 0                |
+| Children's data             | ok               | 0       | 0          | 0            | 0                |
+| International transfers     | could not verify | 0       | 0          | 0            | 1                |
+| Security and other promises | ok               | 0       | 0          | 0            | 0                |
 ```
 
 ## What's inside
