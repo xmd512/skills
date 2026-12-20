@@ -123,11 +123,8 @@ Report one table: PR → merged / needs you (with the exact question) / failed, 
 
 ## Output style
 
-Templates for every element: [references/output-style.md](references/output-style.md). Output is append-only text; everything drawn goes in a fenced code block and fits 72 columns.
+Follow [references/output-style.md](references/output-style.md): an open header, one past-tense line per finished step, one summary card that is safe to share, and `Next:` as the last line.
 
-- **Clarity first:** this command merges. The header card is printed once, at the start; nothing that decides a merge is decorated.
 - **Plan and result:** the merge plan and the final report are aligned tables (order, PR, title, closes, status; then merged / needs you / failed with the exact question).
-- **Per PR:** one line per phase, for example `[■■■□] 3/4  #12 gate`.
-- **Gate and questions:** every gate result and every question for the user is its own block between two rules of `=`, in plain words, with no emoji, card or joke. Text posted to GitHub and command output are never styled.
-- **Restraint:** styling never replaces or hides a required element, and output is never padded.
-- **Plain output:** if the user asks for plain, quiet or json-like output, drop the card, the share card, the progress lines and all emoji. If box characters will not render, use the ASCII characters in the reference.
+- **Gate and questions:** every gate result and every question for the user is its own block between two rules of `=`, in plain words, with no emoji or mark. Text posted to GitHub and command output are never styled.
+- **Plain output:** if the user asks for plain, quiet or json-like output, drop the header, the progress lines and all emoji; the card collapses to its first line. Styling never replaces or hides a required element.

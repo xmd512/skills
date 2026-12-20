@@ -72,28 +72,24 @@ Columns not found
 
 ## Example chat output
 
-An illustrative run, written by hand to show the format. The figures are those of the synthetic fixture in the example above (`multi-team.csv`), not a real bill. In a terminal the fenced parts are monospace and the rest is ordinary text. Ask for "plain" or "quiet" output to drop the card, the progress lines and the emoji.
+An illustrative run, written by hand to show the format. The figures are those of the synthetic fixture in the example above (`multi-team.csv`), not a real bill. In a terminal the fenced parts are monospace and the rest is ordinary text. Ask for "plain" or "quiet" output to drop the header, the progress lines and the emoji.
 
 > Where is our AI spend going? Here's the export: multi-team.csv
 
-💰 **spend-review**
-
 ```text
-╭────────────────────────────────────────────────────────────╮
-│ spend-review                                  spend-review │
-│ target  multi-team.csv (11 rows)                           │
-│ mode    read-only: local files, nothing uploaded           │
-│ note    every figure comes from the data                   │
-╰────────────────────────────────────────────────────────────╯
+── spend-review ────────────────────────────────────────────────
+  target  multi-team.csv (11 rows)
+    mode  read-only: local files, nothing uploaded
+    note  every figure comes from the data
 ```
 
-`[■□□□] 1/4  Locating the export files (multi-team.csv)`
+`✓ 1/4  Located the export files (1 file)`
 
-`[■■□□] 2/4  Reading the header row and the cost unit`
+`✓ 2/4  Read the header row and the cost unit (9 columns)`
 
-`[■■■□] 3/4  Running the analyzer`
+`✓ 3/4  Ran the analyzer (11 rows, 0 left out)`
 
-`[■■■■] 4/4  Reading the breakdowns and the waste checks`
+`o 4/4  Read the breakdowns and waste checks (2 worth a look, 2 not run)`
 
 Total: 146.63 USD · 2026-11-01 to 2026-11-03 (3 days with data)
 
@@ -133,35 +129,25 @@ Columns not found
 - errors: error-rate check skipped
 
 ```text
-Check         Result
-────────────────────────────────────────────────────────────────
-model-tier    flagged
-no-caching    flagged
-runaway       not run: needs more than 3 days with data
-errors        not run: needs errors
-────────────────────────────────────────────────────────────────
-Total: 146.63 USD · 2026-11-01 to 2026-11-03
+── spend-review ────────────────────────────── 2026-12-20 ──
+spend-review on 1 export: 2 of 4 checks flagged
+    data  11 rows, 3 days with data
+  checks  2 flagged, 0 nothing flagged, 2 not run
+   marks  o 2 worth a look  ? 2 could not verify  * 0 clear
+     run  o o ? ?
+          o worth a look      model-tier
+          o worth a look      no-caching
+          ? could not verify  runaway
+          ? could not verify  errors
+    time  8s
+── spend-review ─────────────────────────── safe to share ──
 ```
 
-2 likely-waste items to verify; 2 checks not run.
+Also:
+- Check whether the platform team's requests share a prefix worth caching.
+- Export more than 3 days, with an errors column, so the other two checks can run.
 
-Next steps
-1. Test a smaller model tier on the platform team's short-output requests.
-2. Check whether those requests share a prefix worth caching.
-3. Export more than 3 days, with an errors column, so the other two checks can run.
-
-spend-review on multi-team.csv: total 146.63 USD over 2026-11-01 to 2026-11-03; largest team platform at 131.25 (89.5%); 2 items to verify; 2 checks not run.
-
-```text
-╭────────────────────────────────────────────────────────────╮
-│ spend-review                                    2026-12-20 │
-│ files   multi-team.csv · 2026-11-01 to 2026-11-03          │
-│ total   146.63 USD                                         │
-│ top     team platform 131.25 (89.5%)                       │
-│ checks  2 flagged · 0 nothing flagged · 2 not run          │
-│ figures from the export, unrounded                         │
-╰────────────────────────────────────────────────────────────╯
-```
+Next: test a smaller model tier on the platform team's short-output requests
 
 ## What's inside
 - `skills/spend-review/SKILL.md`: the workflow

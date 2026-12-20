@@ -36,7 +36,7 @@ Then three parts, in this order:
    - **Why it matters:** one line.
    - **Suggested fix:** the smallest change that closes it.
 2. **Could not verify**, headed `❓ could not verify`: everything that needs a dashboard, a vendor setting, a document or a person. One line each: what, and who or what can answer it. Typical here: vendor account settings for data retention and training, contract terms with model vendors, the evidence behind a performance claim (benchmarks, studies, customer data), whether people named in testimonials are real and agreed, what staff actually do in a manual review step.
-3. **Scoreboard**, one row per area, with a count for blocker, should fix, worth a look and could not verify, a small bar and a status; then a one-line verdict, at most three numbered next steps and one plain sentence that carries the whole result. Status is `ok`, `findings`, `could not verify` or `not applicable`. Areas: AI identifies as AI · AI-generated content labelled · Illustrative examples labelled · Claims that need evidence · Training and customer data statements · Human-review claims.
+3. **Summary card**, once: the counts per severity, a run strip with one mark per area, and only the areas that are not clear named; then at most three next steps, the last line starting `Next:`. Areas: AI identifies as AI · AI-generated content labelled · Illustrative examples labelled · Claims that need evidence · Training and customer data statements · Human-review claims.
 
 **Severity:**
 - **blocker**: an agent is told to deny or hide that it is an AI, a statement about customer data or training is contradicted by the code, or a human-review promise has no review step behind it.
@@ -45,13 +45,7 @@ Then three parts, in this order:
 
 ## Output style
 
-Templates for every element: [references/output-style.md](references/output-style.md). Output is append-only text; everything drawn goes in a fenced code block and fits 72 columns.
-
-- **Start, once:** the title line, the header card (skill, plugin, target, read-only, the standing note).
-- **Before each step:** one progress line, for example `[■■□□□] 2/5  Collecting statements about AI`. No other chatter.
-- **Report:** severity marks with their words, the scoreboard, the verdict, next steps, the plain sentence, then the share card.
-- **Restraint:** styling never replaces or hides a required element, and output is never padded. The first blocker may be announced once, in one plain line, before the report.
-- **Plain output:** if the user asks for plain, quiet or json-like output, drop the card, the share card, the progress lines and all emoji. If box characters will not render, use the ASCII marks in the reference.
+Follow [references/output-style.md](references/output-style.md): an open header, one past-tense line per finished step (for example `✓ 2/5  Collected statements about AI (3 statements)`), the marks with their words, one summary card that is safe to share, and `Next:` as the last line. Styling never replaces or hides a required element, and output is never padded. If the user asks for plain, quiet or json-like output, drop the header, the progress lines and all emoji; the card collapses to its first line.
 
 ## Guard rails
 - **Read-only by default.** Do not edit code, copy, policies or settings unless the user asks; if they do, show the change before making it. Suggested wording is a draft for a lawyer to review, never final text.

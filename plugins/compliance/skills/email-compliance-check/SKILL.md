@@ -36,7 +36,7 @@ Then three parts, in this order:
    - **Why it matters:** one line.
    - **Suggested fix:** the smallest change that closes it.
 2. **Could not verify**, headed `❓ could not verify`: everything that needs a dashboard, a vendor setting, a document or a person. One line each: what, and who or what can answer it. Typical here: SPF, DKIM and DMARC records and alignment, the email provider's own suppression and unsubscribe settings, lists imported or bought outside the code, whether the postal address is valid, whether unsubscribe requests are handled within the time each law allows, mailbox providers' current bulk-sender rules.
-3. **Scoreboard**, one row per area, with a count for blocker, should fix, worth a look and could not verify, a small bar and a status; then a one-line verdict, at most three numbered next steps and one plain sentence that carries the whole result. Status is `ok`, `findings`, `could not verify` or `not applicable`. Areas: Unsubscribe link · List-Unsubscribe header · Sender identity and postal address · Consent record · Transactional vs marketing · Suppression list · SPF, DKIM, DMARC (to verify).
+3. **Summary card**, once: the counts per severity, a run strip with one mark per area, and only the areas that are not clear named; then at most three next steps, the last line starting `Next:`. Areas: Unsubscribe link · List-Unsubscribe header · Sender identity and postal address · Consent record · Transactional vs marketing · Suppression list · SPF, DKIM, DMARC (to verify).
 
 **Severity:**
 - **blocker**: marketing mail has no working way to opt out, or a send path mails people who have unsubscribed.
@@ -45,13 +45,7 @@ Then three parts, in this order:
 
 ## Output style
 
-Templates for every element: [references/output-style.md](references/output-style.md). Output is append-only text; everything drawn goes in a fenced code block and fits 72 columns.
-
-- **Start, once:** the title line, the header card (skill, plugin, target, read-only, the standing note).
-- **Before each step:** one progress line, for example `[■■□□□] 2/5  Tracing a subscription from form to record`. No other chatter.
-- **Report:** severity marks with their words, the scoreboard, the verdict, next steps, the plain sentence, then the share card.
-- **Restraint:** styling never replaces or hides a required element, and output is never padded. The first blocker may be announced once, in one plain line, before the report.
-- **Plain output:** if the user asks for plain, quiet or json-like output, drop the card, the share card, the progress lines and all emoji. If box characters will not render, use the ASCII marks in the reference.
+Follow [references/output-style.md](references/output-style.md): an open header, one past-tense line per finished step (for example `✓ 2/5  Traced a subscription from form to record (3 forms)`), the marks with their words, one summary card that is safe to share, and `Next:` as the last line. Styling never replaces or hides a required element, and output is never padded. If the user asks for plain, quiet or json-like output, drop the header, the progress lines and all emoji; the card collapses to its first line.
 
 ## Guard rails
 - **Read-only by default.** Do not edit code, copy, policies or settings unless the user asks; if they do, show the change before making it. Suggested wording is a draft for a lawyer to review, never final text.

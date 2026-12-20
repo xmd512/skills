@@ -14,7 +14,7 @@ Node 22 (scripts only, no dependencies). Claude Code ≥ 2.1.269 for `claude plu
 - `plugins/<name>/README.md`: what it does, install, an example run
 - `scripts/validate.mjs`: Agent Skills spec checks (+ `scripts/test/`)
 - `docs/ARCHITECTURE.md`: layout and decisions
-- `docs/terminal-style.md`: how skills print in a terminal (card, progress, scoreboard, share card); each skill's own copy is `references/output-style.md`
+- `docs/terminal-style.md`: how skills print in a terminal (open header, progress lines, marks, summary card); each skill's own copy is `references/output-style.md`
 
 ## Commands
 `npm run check` · `claude plugin validate --strict .` · `claude plugin eval plugins/<name>`
