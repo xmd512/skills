@@ -20,6 +20,7 @@ Or inside a session: `/plugin marketplace add xmd512/skills`, then `/plugin` to 
 | [mcp-gateway-design](plugins/mcp-gateway-design) | Inventory MCP servers (secrets redacted) and write a least-privilege gateway design |
 | [ai-spend-review](plugins/ai-spend-review) | Turn LLM billing exports into spend by team and model, likely waste, and a draft governance policy |
 | [review](plugins/review) | `/review` every open PR: fix findings, work out the merge order, merge what passes, delete branches |
+| [compliance](plugins/compliance) | Seven checklist reviews (not legal advice): privacy policy, terms, accessibility (WCAG 2.2 AA), GDPR, cookie consent, email and AI disclosures, each with file-and-line evidence |
 
 ## Principles
 - **Read-only by default.** A skill that writes to or sends data to an outside system asks first and says exactly what it will do.
