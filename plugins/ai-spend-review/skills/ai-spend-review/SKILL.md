@@ -21,15 +21,19 @@ Turn LLM billing or usage exports into a spend report with evidence, then a shor
 ## 2. Check the schema
 Read the header row. The analyzer maps common column names automatically (aliases per provider in [references/providers.md](references/providers.md)). If a needed column has an unusual name, map it with `--map field=Column` (fields: `cost`, `model`, `team`, `use_case`, `date`, `input_tokens`, `output_tokens`, `cache_read`, `cache_creation`, `requests`, `errors`, `currency`).
 
-Check the cost column's unit (dollars or cents) and currency; [references/providers.md](references/providers.md) notes providers whose amounts may be in cents. Watch for exports that aren't one row per model and day (for example cloud bills with one row per SKU or meter and no model column). Say so, and map what you can rather than guessing.
+Check the cost column's unit (dollars or cents) and currency; [references/providers.md](references/providers.md) notes providers whose amounts may be in cents. Only the Anthropic cost report is converted automatically; otherwise pass `--cost-unit cents|dollars`, which applies to every file in the run, so analyse files with different units separately. Watch for exports that aren't one row per model and day (for example cloud bills with one row per SKU or meter and no model column). Say so, and map what you can rather than guessing.
 
 ## 3. Run the analyzer
 ```bash
-node <skill-dir>/scripts/analyze.mjs <file.csv>... [--group team,model] [--json] [--map field=Column] [--top-tier <regex>]
+node <skill-dir>/scripts/analyze.mjs <file.csv>... [--group team,model] [--json] [--map field=Column] [--top-tier <regex>] [--cost-unit cents|dollars] [--date-order dmy|mdy]
 ```
 - Text report by default; `--json` for the full analysis object.
 - `--group team,model` adds a combined breakdown (dimensions: `team`, `model`, `use_case`, `day`).
 - `--top-tier` overrides the built-in pattern for top-tier models when the model list has moved on.
+- `--date-order` is needed when slash, dash or dot dates could be read either way (`01/11/2026`). Ask the user; don't pick one.
+- The script stops on decimal commas (`0,25`) and dot grouping (`1.234,56`). Ask for a re-export; don't rewrite the numbers.
+- If some rows state no currency and others do, the total is left unlabelled. Say so.
+- There is no bare `total` cost alias; if that column really is spend, pass `--map cost=total`.
 - Exit codes: 0 ok, 1 data error (message says what), 2 usage. Fix the input or flags, don't work around the error by hand.
 - If Node isn't available, compute the same sums yourself and show the arithmetic.
 
@@ -53,4 +57,4 @@ Fill [references/policy-template.md](references/policy-template.md): owners, bud
 ## Guard rails
 - Read-only. Don't change provider settings, keys or budgets; recommend and let the user act.
 - Don't name individual people from user or email columns in the summary unless asked; aggregate to team or key.
-- Never print API keys or secrets that appear in the data.
+- Never print API keys or secrets that appear in the data. The script masks emails, key-like values and raw `api_key` columns (distinct values stay distinct rows); quote its labels, not the raw cells.

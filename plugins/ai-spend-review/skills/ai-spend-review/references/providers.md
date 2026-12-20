@@ -2,6 +2,8 @@
 
 Checked against official docs in December 2026. Most providers document API fields rather than CSV headers; a CSV built from those APIs (or a gateway's export) usually reuses the field names. **UNVERIFIED** means the docs don't list the column; inspect the real header row and use `--map` if needed.
 
+The analyzer stops on decimal commas and on ambiguous date order (see `--date-order`) rather than guessing.
+
 Before trusting totals, check the **unit** of the cost column (dollars vs cents) and the **currency**. If unsure, compare one day's total with the provider's console.
 
 ## Anthropic
@@ -9,7 +11,7 @@ Sources: [Usage and Cost Analytics API](https://platform.claude.com/docs/en/mana
 
 | Concept | Field |
 | --- | --- |
-| Cost | `amount`, `currency` (cost report). The amount is in **cents** ([Cost API](https://platform.claude.com/docs/en/manage-claude/usage-cost-api#cost-api)). `analyze.mjs` detects this export (`amount` next to `cost_type`) and converts it. |
+| Cost | `amount`, `currency` (cost report). The amount is in **cents** ([Cost API](https://platform.claude.com/docs/en/manage-claude/usage-cost-api#cost-api)). `analyze.mjs` detects this export (`amount` next to `cost_type`) and converts it. For other cents exports pass `--cost-unit cents`. |
 | Model | `model` |
 | Team | `workspace_id`; `api_key_id` (usage report) |
 | Date | `starting_at` (bucket start) |
@@ -64,7 +66,7 @@ Sources: [cost details fields](https://learn.microsoft.com/en-us/azure/cost-mana
 
 | Concept | Column |
 | --- | --- |
-| Cost | `CostInBillingCurrency` (or `PreTaxCost` / `Cost`), `BillingCurrency` |
+| Cost | `CostInBillingCurrency` (or `PreTaxCost` / `Cost`), `BillingCurrency`. The billing amount is preferred over `costInUsd`; a column named in USD is always labelled USD |
 | Date | `Date` (older: `UsageDateTime`) |
 | Model | no column; meters in `MeterName` / `ProductName` (token meter names **UNVERIFIED**) |
 | Team | `ResourceGroup`, `ResourceName`, `SubscriptionName`, `CostCenter`, `Tags` |

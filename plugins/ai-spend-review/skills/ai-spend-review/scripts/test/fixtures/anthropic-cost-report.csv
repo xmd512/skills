@@ -1,0 +1,3 @@
+date,amount,currency,cost_type,workspace_id,model
+2026-11-01,12345,USD,tokens,wrkspc_synthetic_a,claude-sonnet-5-5
+2026-11-02,655.5,USD,web_search,wrkspc_synthetic_b,claude-sonnet-5-5

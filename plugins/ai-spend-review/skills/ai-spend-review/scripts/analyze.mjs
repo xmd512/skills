@@ -5,9 +5,10 @@
 //
 //   node analyze.mjs <file.csv>... [--json] [--group team,model]
 //                    [--map field=Column]... [--top-tier <regex>]
+//                    [--cost-unit cents|dollars] [--date-order dmy|mdy]
 //
 // Exit codes: 0 ok, 1 error (bad file or data), 2 usage.
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -33,8 +34,8 @@ export const TOP_TIER = /opus|gpt-4\.5|gpt-4(?![o.\d])|gpt-5(?!.*(?:mini|nano))|
  * that map to them, in priority order. Sources per provider: references/providers.md.
  */
 export const ALIASES = {
-  cost: ["cost", "cost_usd", "costinusd", "cost_in_usd", "total_cost", "amount", "amount_usd", "usd", "spend", "spend_usd", "total", "total_usd",
-    "costinbillingcurrency", "cost_in_billing_currency", "line_item_unblended_cost", "line_item_net_unblended_cost", "pretaxcost", "amount_value"],
+  cost: ["cost", "costinbillingcurrency", "cost_in_billing_currency", "cost_usd", "costinusd", "cost_in_usd", "total_cost", "amount", "amount_usd", "usd", "spend", "spend_usd", "total_usd",
+    "line_item_unblended_cost", "line_item_net_unblended_cost", "pretaxcost", "amount_value"],
   model: ["model", "model_name", "model_id", "model_group", "model_version", "model_family", "deployment", "deployment_name"],
   team: ["team", "team_name", "team_alias", "team_id", "group", "department", "cost_center", "costcenter",
     "project", "project_name", "project_id", "workspace", "workspace_name", "workspace_id",
@@ -78,6 +79,30 @@ const round1 = (n) => Math.round((n + Number.EPSILON) * 10) / 10;
 const money = (n) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const int = (n) => n.toLocaleString("en-US");
 
+/** Key and email shapes that must never be printed, wherever they appear in a value. */
+const SECRET = /[\w.%+-]+@[\w.-]+\.[A-Za-z]{2,}|(?<![A-Za-z0-9])(?:(?:sk|rk|pk)[-_]|gsk_|xai-|gh[pousr]_|xox[abprs]-)[\w-]{8,}|AIza[\w-]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|eyJ[\w-]+\.[\w-]+\.[\w-]+|(?=[A-Za-z]*\d)(?=\d*[A-Za-z])[A-Za-z0-9]{24,}/g;
+/** Columns that hold the key itself, so every value is masked whatever its shape. */
+const RAW_KEY_COLUMN = /^(api_?)?(key|secret|token)(_(value|hash))?$/;
+
+const hide = (s) => (s.includes("@") ? `${s[0]}…${s.slice(s.indexOf("@"))}` : s.length > 12 ? `${s.slice(0, 4)}…${s.slice(-4)}` : `…${s.slice(-2)}`);
+export const scrub = (text) => String(text).replace(SECRET, hide);
+
+/** Masks labels, numbering the ones that would otherwise merge two different raw values. */
+function labeller() {
+  const byRaw = new Map();
+  const taken = new Set();
+  return (raw, wholeValue) => {
+    const id = `${wholeValue}:${raw}`;
+    if (byRaw.has(id)) return byRaw.get(id);
+    const masked = wholeValue ? hide(raw) : scrub(raw);
+    let label = masked;
+    if (masked !== raw) for (let n = 2; taken.has(label); n++) label = `${masked} #${n}`;
+    taken.add(label);
+    byRaw.set(id, label);
+    return label;
+  };
+}
+
 /** RFC 4180 CSV parser: quoted fields, "" escapes, commas and newlines in quotes, CRLF, BOM. */
 export function parseCsv(text) {
   const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
@@ -115,7 +140,7 @@ export function mapColumns(headers, overrides = {}) {
   const mapping = {};
   const used = new Set();
   for (const [field, header] of Object.entries(overrides)) {
-    if (!headers.includes(header)) throw new UsageError(`--map ${field}=${header}: no column named "${header}" (columns: ${headers.join(", ")})`);
+    if (!headers.includes(header)) throw new UsageError(`--map ${field}=${header}: no column named "${header}" (columns: ${headers.map(scrub).join(", ")})`);
     mapping[field] = header;
     used.add(header);
   }
@@ -149,23 +174,62 @@ export function loadFile(path, overrides = {}) {
   return { file: basename(path), ...mapColumns(headers, overrides), records };
 }
 
+const stripSymbols = (raw) => String(raw ?? "").trim().replace(/^\((.*)\)$/, "-$1").replace(/[$€£¥\s]|USD|EUR|GBP/gi, "");
+const THOUSANDS = /^[-+]?[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/;
+
+/** True for numbers written with a decimal comma or dot grouping, such as 0,25 or 1.234,56. */
+const isEuropeanNumber = (raw) => {
+  const s = stripSymbols(raw);
+  return /^-?[-+]?[\d.,]*\d[\d.,]*$/.test(s) && ((s.includes(",") && !THOUSANDS.test(s)) || s.split(".").length > 2);
+};
+
 /** Parse a money or count cell. Returns null when it isn't a number. */
 export function parseNumber(raw) {
-  let s = String(raw ?? "").trim();
-  if (s === "") return null;
-  let sign = 1;
-  if (/^\(.*\)$/.test(s)) { sign = -1; s = s.slice(1, -1); }
-  s = s.replace(/[$€£¥\s,]|USD|EUR|GBP/gi, "");
+  let s = stripSymbols(raw);
+  if (THOUSANDS.test(s)) s = s.replaceAll(",", "");
   if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s)) return null;
-  return sign * Number(s);
+  return Number(s);
 }
 
-/** Normalise a date or timestamp cell to YYYY-MM-DD, or null. */
-export function parseDate(raw) {
+const SLASH_DATE = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{4}|\d{2})(?!\d)/;
+
+/** Which of day or month a slash date's parts prove comes first, or null when they prove neither. */
+const provenOrder = (first, second) => (first > 12 && second <= 12 ? "dmy" : second > 12 && first <= 12 ? "mdy" : null);
+
+/** Decide dmy or mdy from a whole date column. Never guesses: throws when the column can't say. */
+function dateOrder(values, forced, where) {
+  const proven = new Set();
+  let ambiguous = null;
+  for (const v of values) {
+    const m = String(v ?? "").trim().match(SLASH_DATE);
+    if (!m) continue;
+    const [first, second] = [Number(m[1]), Number(m[3])];
+    const order = provenOrder(first, second);
+    if (order) proven.add(order);
+    else if (first !== second && first <= 12) ambiguous = m[0];
+  }
+  if (proven.size > 1) throw new DataError(`${where}: dates are in both day/month and month/day order; fix the export`);
+  const [found] = proven;
+  if (forced && found && forced !== found) throw new DataError(`${where}: --date-order ${forced} contradicts the dates, which are ${found}`);
+  if (!forced && !found && ambiguous) throw new DataError(`${where}: ambiguous date order (e.g. ${ambiguous}); pass --date-order dmy or --date-order mdy`);
+  return forced ?? found;
+}
+
+/** Normalise a date or timestamp cell to YYYY-MM-DD, or null. `order` (dmy|mdy) reads slash dates. */
+export function parseDate(raw, order) {
   const s = String(raw ?? "").trim();
   const iso = s.match(/^(\d{4}-\d{2}-\d{2})/);
   if (iso) return iso[1];
   if (/^\d{10}(\d{3})?$/.test(s)) return new Date(Number(s) * (s.length === 10 ? 1000 : 1)).toISOString().slice(0, 10);
+  const m = s.match(SLASH_DATE);
+  if (m) {
+    const [first, second] = [Number(m[1]), Number(m[3])];
+    const o = provenOrder(first, second) ?? (first === second ? "mdy" : order);
+    if (!o) return null;
+    const [day, month] = o === "dmy" ? [first, second] : [second, first];
+    const d = new Date(Date.UTC(Number(m[4].length === 2 ? `20${m[4]}` : m[4]), month - 1, day));
+    return d.getUTCMonth() === month - 1 && d.getUTCDate() === day ? d.toISOString().slice(0, 10) : null;
+  }
   const d = new Date(s);
   if (!s || Number.isNaN(d.getTime())) return null;
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -196,16 +260,19 @@ function sumBy(rows, keyOf) {
   return acc;
 }
 
-/**
- * Analyse loaded files. Pure: same input, same output.
- * opts.group: dimensions to combine, e.g. ["team", "model"]. opts.topTier: RegExp.
- */
 /** The legacy cost_report export: an `amount` column next to `cost_type`. */
 const isAnthropicCostReport = (f) => {
   const headers = Object.keys(f.records[0] ?? {}).map((h) => h.toLowerCase());
   return f.mapping.cost?.toLowerCase() === "amount" && headers.includes("cost_type");
 };
 
+const NUMERIC_FIELDS = ["cost", "input_tokens", "output_tokens", "cache_read", "cache_creation", "requests", "errors"];
+
+/**
+ * Analyse loaded files. Pure: same input, same output.
+ * opts.group: dimensions to combine, e.g. ["team", "model"]. opts.topTier: RegExp.
+ * opts.costUnit: "cents" or "dollars" for every file, overriding detection. opts.dateOrder: "dmy" or "mdy".
+ */
 export function analyze(files, opts = {}) {
   const topTier = opts.topTier ?? TOP_TIER;
   const has = (field) => files.every((f) => f.mapping[field]);
@@ -217,23 +284,38 @@ export function analyze(files, opts = {}) {
   let invalidDates = 0;
   const currencies = new Set();
   const converted = [];
+  let unstated = 0;
+  const label = labeller();
   for (const f of files) {
     const m = f.mapping;
     const usdHeader = /usd/i.test(m.cost);
     // Anthropic's cost report gives `amount` in the currency's lowest unit (cents).
-    const inCents = isAnthropicCostReport(f);
+    const inCents = opts.costUnit ? opts.costUnit === "cents" : isAnthropicCostReport(f);
     if (inCents) converted.push(f.file);
-    for (const rec of f.records) {
+    const order = m.date ? dateOrder(f.records.map((r) => r[m.date]), opts.dateOrder, `${f.file} (column "${scrub(m.date)}")`) : undefined;
+    const rawKeys = m.team ? RAW_KEY_COLUMN.test(normalise(m.team)) : false;
+    for (const [i, rec] of f.records.entries()) {
+      for (const field of NUMERIC_FIELDS) {
+        if (m[field] && isEuropeanNumber(rec[m[field]])) {
+          throw new DataError(`${f.file} row ${i + 2}, column "${scrub(m[field])}": "${String(rec[m[field]]).trim()}" looks like a decimal comma or European number; re-export with "." as the decimal separator`);
+        }
+      }
       const raw = parseNumber(rec[m.cost]);
       if (raw === null) { skipped++; continue; }
       const cost = inCents ? raw / 100 : raw;
       const num = (field) => (m[field] ? parseNumber(rec[m[field]]) ?? 0 : null);
-      const label = (field) => (m[field] ? String(rec[m[field]]).trim() || "(blank)" : null);
+      const text = (field, wholeValue = false) => {
+        if (!m[field]) return null;
+        const value = String(rec[m[field]]).trim();
+        return value ? label(value, wholeValue) : "(blank)";
+      };
       let date = null;
-      if (m.date) { date = parseDate(rec[m.date]); if (!date) invalidDates++; }
-      if (m.currency && String(rec[m.currency]).trim()) currencies.add(String(rec[m.currency]).trim().toUpperCase());
-      else if (usdHeader) currencies.add("USD");
-      rows.push({ cost, model: label("model"), team: label("team"), use_case: label("use_case"), date,
+      if (m.date) { date = parseDate(rec[m.date], order); if (!date) invalidDates++; }
+      // A column named in USD wins over a billing currency column, which describes a different amount.
+      const stated = usdHeader ? "USD" : scrub(String(rec[m.currency] ?? "").trim()).toUpperCase();
+      if (stated) currencies.add(stated);
+      else unstated++;
+      rows.push({ cost, model: text("model"), team: text("team", rawKeys), use_case: text("use_case"), date,
         input: num("input_tokens"), output: num("output_tokens"), cacheRead: num("cache_read"), cacheWrite: num("cache_creation"),
         requests: num("requests"), errors: num("errors") });
     }
@@ -319,12 +401,14 @@ export function analyze(files, opts = {}) {
     .map((m) => (m.files.length < files.length ? { ...m, effect: `${m.effect} (column absent from some files)` } : m));
 
   return {
-    files: files.map((f) => ({ file: f.file, rows: f.records.length, columns: f.mapping })),
+    files: files.map((f) => ({ file: f.file, rows: f.records.length, columns: Object.fromEntries(Object.entries(f.mapping).map(([k, h]) => [k, scrub(h)])) })),
     rows: rows.length,
     skipped,
     invalidDates,
     converted,
-    currency: currencies.size === 1 ? [...currencies][0] : null,
+    costUnit: opts.costUnit ?? null,
+    currency: currencies.size === 1 && !unstated ? [...currencies][0] : null,
+    unstatedCurrency: currencies.size === 1 && unstated ? { rows: unstated, stated: [...currencies][0] } : null,
     period: days.length ? { from: days[0], to: days.at(-1), days: days.length } : null,
     total,
     breakdowns,
@@ -344,9 +428,14 @@ export function formatReport(a) {
   out.push(`Files: ${a.files.map((f) => `${f.file} (${int(f.rows)} rows)`).join(", ")}`);
   if (a.skipped) out.push(`Skipped rows with no numeric cost: ${int(a.skipped)}`);
   if (a.invalidDates) out.push(`Rows with an unreadable date: ${int(a.invalidDates)}`);
-  if (a.converted.length) out.push(`Converted from cents (Anthropic cost report): ${a.converted.join(", ")}`);
+  if (a.converted.length) out.push(`Converted from cents (${a.costUnit ? "--cost-unit cents" : "Anthropic cost report"}): ${a.converted.join(", ")}`);
+  if (a.costUnit === "dollars") out.push("Amounts read as written (--cost-unit dollars)");
   if (a.period) out.push(`Period: ${a.period.from} to ${a.period.to} (${int(a.period.days)} days with data)`);
-  out.push(`Total: ${money(a.total.cost)}${cur}${a.currency ? "" : " (currency not stated in the data)"}`);
+  const u = a.unstatedCurrency;
+  const note = u
+    ? ` (currency not confirmed: ${int(u.rows)} row(s) state no currency, the rest state ${u.stated}; check they match before relying on this total)`
+    : a.currency ? "" : " (currency not stated in the data)";
+  out.push(`Total: ${money(a.total.cost)}${cur}${note}`);
   const usage = [["input", "input"], ["output", "output"], ["cacheRead", "cache read"], ["cacheWrite", "cache write"], ["requests", "requests"], ["errors", "errors"]]
     .filter(([k]) => a.total[k] !== undefined).map(([k, l]) => `${l} ${int(a.total[k])}`);
   if (usage.length) out.push(`Tokens and requests: ${usage.join(" · ")}`);
@@ -392,7 +481,7 @@ export function formatReport(a) {
   return out.join("\n");
 }
 
-const USAGE = "usage: node analyze.mjs <file.csv>... [--json] [--group team,model] [--map field=Column]... [--top-tier <regex>]";
+const USAGE = "usage: node analyze.mjs <file.csv>... [--json] [--group team,model] [--map field=Column]... [--top-tier <regex>] [--cost-unit cents|dollars] [--date-order dmy|mdy]";
 
 /** Parse argv; returns { files, json, group, overrides, topTier } or throws UsageError. */
 export function parseArgs(argv) {
@@ -404,6 +493,11 @@ export function parseArgs(argv) {
       return argv[++i];
     };
     if (a === "--json") opts.json = true;
+    else if (a === "--cost-unit" || a === "--date-order") {
+      const [key, allowed] = a === "--cost-unit" ? ["costUnit", ["cents", "dollars"]] : ["dateOrder", ["dmy", "mdy"]];
+      opts[key] = value();
+      if (!allowed.includes(opts[key])) throw new UsageError(`${a} accepts ${allowed.join(" or ")}`);
+    }
     else if (a === "--help" || a === "-h") throw new UsageError("help");
     else if (a === "--group") {
       opts.group = value().split(",").map((s) => s.trim()).filter(Boolean);
@@ -426,15 +520,24 @@ export function parseArgs(argv) {
 export function run(argv) {
   try {
     const o = parseArgs(argv);
-    const a = analyze(o.files.map((f) => loadFile(f, o.overrides)), { group: o.group, topTier: o.topTier });
+    const a = analyze(o.files.map((f) => loadFile(f, o.overrides)), { group: o.group, topTier: o.topTier, costUnit: o.costUnit, dateOrder: o.dateOrder });
     return { code: 0, stdout: o.json ? JSON.stringify(a, null, 2) : formatReport(a), stderr: "" };
   } catch (e) {
-    if (e instanceof UsageError) return e.message === "help" ? { code: 0, stdout: USAGE, stderr: "" } : { code: 2, stdout: "", stderr: `${e.message}\n${USAGE}` };
-    return { code: 1, stdout: "", stderr: `error: ${e?.message ?? String(e)}` };
+    if (e instanceof UsageError) return e.message === "help" ? { code: 0, stdout: USAGE, stderr: "" } : { code: 2, stdout: "", stderr: `${scrub(e.message)}\n${USAGE}` };
+    return { code: 1, stdout: "", stderr: `error: ${scrub(e?.message ?? String(e))}` };
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+/** True when this file is what Node was asked to run, including through a symlinked path. */
+const isEntryPoint = () => {
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+};
+
+if (isEntryPoint()) {
   const r = run(process.argv.slice(2));
   if (r.stdout) process.stdout.write(`${r.stdout}\n`);
   if (r.stderr) process.stderr.write(`${r.stderr}\n`);

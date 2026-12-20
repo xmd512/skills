@@ -21,7 +21,7 @@ The data never leaves your machine: the skill runs a local, zero-dependency Node
 
 Run the analyzer directly:
 ```bash
-node skills/ai-spend-review/scripts/analyze.mjs <file.csv>... [--group team,model] [--json] [--map field=Column] [--top-tier <regex>]
+node skills/ai-spend-review/scripts/analyze.mjs <file.csv>... [--group team,model] [--json] [--map field=Column] [--top-tier <regex>] [--cost-unit cents|dollars] [--date-order dmy|mdy]
 ```
 Exit codes: 0 ok, 1 data error, 2 usage.
 
@@ -76,6 +76,6 @@ Columns not found
 - `evals/`: `claude plugin eval` cases (team and model totals, a missing team column, a governance policy)
 
 ## Guard rails
-Read-only: never changes provider settings, keys or budgets, and never sends data anywhere. Never invents numbers, teams or savings. Doesn't name individuals or print secrets from the data.
+Read-only: never changes provider settings, keys or budgets, and never sends data anywhere. Never invents numbers, teams or savings. Doesn't name individuals or print secrets from the data (emails and key-like values are masked).
 
 MIT · Built by [xavier.engineering](https://xavier.engineering)

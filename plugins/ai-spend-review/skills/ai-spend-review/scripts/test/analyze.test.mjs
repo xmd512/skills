@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { join, dirname } from "node:path";
 import { parseCsv, mapColumns, loadFile, analyze, formatReport, run, THRESHOLDS } from "../analyze.mjs";
@@ -9,6 +11,12 @@ const fixtures = join(dirname(fileURLToPath(import.meta.url)), "fixtures");
 const fx = (name) => join(fixtures, name);
 const analyzeFiles = (names, opts) => analyze(names.map((n) => loadFile(fx(n))), opts);
 const cents = (n) => Math.round(n * 100);
+const tmpCsv = (text) => {
+  const path = join(mkdtempSync(join(tmpdir(), "spend-")), "x.csv");
+  writeFileSync(path, text);
+  return path;
+};
+const inline = (text) => loadFile(tmpCsv(text));
 
 // --- CSV parsing ---------------------------------------------------------
 
@@ -218,6 +226,122 @@ test("an Anthropic cost report's amount is in cents and is converted to dollars,
 });
 
 test("a plain amount column without cost_type is left as written", () => {
-  const rows = parseCsv("date,amount,currency\n2026-11-01,12345,USD\n");
-  assert.equal(mapColumns(rows[0]).amountInCents, undefined);
+  const a = analyze([inline("date,amount,currency\n2026-11-01,12345,USD\n")]);
+  assert.equal(a.total.cost, 12345);
+  assert.deepEqual(a.converted, []);
+});
+
+// --- Secrets and personal data -------------------------------------------
+
+// Built at runtime so no key-shaped literal is committed.
+const fakeKeys = [
+  ["sk", "ant", "api03", "FAKE" + "a1".repeat(20) + "AAAA"].join("-"),
+  ["sk", "ant", "api03", "FAKE" + "b2".repeat(20) + "AAAA"].join("-"),
+  "AKIA" + "FAKE".repeat(4),
+  "f4ke".repeat(16),
+];
+const fakeEmail = ["jane.doe", "example.com"].join("@");
+
+test("keys and emails are masked in text and --json output, and distinct keys stay distinct", () => {
+  const csv = ["api_key,feature,model,requests,errors,cost", ...[...fakeKeys, fakeEmail].map((k) => `${k},owner ${k},m,100,50,20`)].join("\n");
+  const path = tmpCsv(csv);
+  for (const flags of [[], ["--json"], ["--group", "team,use_case"]]) {
+    const r = run([path, ...flags]);
+    assert.equal(r.code, 0, r.stderr);
+    for (const secret of [...fakeKeys, fakeEmail]) assert.ok(!r.stdout.includes(secret), `leaked ${secret.slice(0, 6)} with ${flags}`);
+  }
+  assert.equal(JSON.parse(run([path, "--json"]).stdout).breakdowns.team.length, 5);
+});
+
+test("every value of a raw api_key column is masked, even when it has no known key shape", () => {
+  const a = analyze([inline("api_key,cost\nplainsecretvalue,1\n")]);
+  assert.notEqual(a.breakdowns.team[0].key, "plainsecretvalue");
+});
+
+test("a headerless file does not echo key values in errors or column names", () => {
+  const r = run([tmpCsv(`${fakeKeys[0]},1\n${fakeKeys[1]},2\n`)]);
+  assert.equal(r.code, 1);
+  const m = run([tmpCsv(`${fakeKeys[0]},1\n`), "--map", "cost=nope"]);
+  assert.ok(!m.stderr.includes(fakeKeys[0]));
+});
+
+test("model names and ordinary team names are not masked", () => {
+  const a = analyze([inline("team,model,cost\nbatch-etl,claude-sonnet-4-5-20250929,1\n")]);
+  assert.equal(a.breakdowns.team[0].key, "batch-etl");
+  assert.equal(a.breakdowns.model[0].key, "claude-sonnet-4-5-20250929");
+});
+
+// --- Ambiguous input ------------------------------------------------------
+
+test("CLI runs when invoked through a symlinked path", () => {
+  const dir = mkdtempSync(join(tmpdir(), "spend-link-"));
+  const link = join(dir, "analyze.mjs");
+  symlinkSync(join(fixtures, "..", "..", "analyze.mjs"), link);
+  const r = spawnSync(process.execPath, [link, fx("spike.csv")], { encoding: "utf8" });
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /AI spend report/);
+});
+
+test("an Azure export with costInUsd and costInBillingCurrency reports the billing amount in the billing currency", () => {
+  const a = analyze([inline("date,costInUsd,costInBillingCurrency,BillingCurrency\n2026-11-01,110,100,EUR\n")]);
+  assert.equal(a.total.cost, 100);
+  assert.equal(a.currency, "EUR");
+});
+
+test("a costInUsd column is labelled USD even when a billing currency column says otherwise", () => {
+  const a = analyze([inline("date,costInUsd,BillingCurrency\n2026-11-01,110,EUR\n")]);
+  assert.equal(a.total.cost, 110);
+  assert.equal(a.currency, "USD");
+});
+
+test("decimal commas stop with a clear message instead of being inflated or skipped", () => {
+  for (const bad of ["0,25", "1,5", "1.234,56", "0,250"]) {
+    assert.throws(() => analyze([inline(`model,cost\nm,"${bad}"\n`)]), (e) => /decimal comma/i.test(e.message) && e.message.includes(bad) && /row 2/.test(e.message), bad);
+  }
+  assert.throws(() => analyze([inline('model,cost,input_tokens\nm,1,"1,5"\n')]), /decimal comma/i);
+  assert.equal(analyze([inline('model,cost\nm,"1,234,567.5"\n')]).total.cost, 1234567.5);
+});
+
+test("rows with no stated currency are not labelled with another file's currency", () => {
+  const a = analyze([inline("model,cost,currency\nm,1,EUR\n"), inline("model,cost\nm,2\n")]);
+  assert.equal(a.currency, null);
+  assert.deepEqual(a.unstatedCurrency, { rows: 1, stated: "EUR" });
+  const report = formatReport(a);
+  assert.match(report, /1 row.*state.*no currency/i);
+  assert.doesNotMatch(report, /3\.00 EUR/);
+});
+
+const dates = (...cells) => inline(["date,cost", ...cells.map((c) => `${c},1`)].join("\n"));
+
+test("slash, dash and dot dates take the order the column proves", () => {
+  for (const sep of ["/", "-", "."]) {
+    const dmy = analyze([dates(["01", "11", "2026"].join(sep), ["13", "11", "2026"].join(sep))]);
+    assert.deepEqual([dmy.period.from, dmy.period.to], ["2026-11-01", "2026-11-13"]);
+    const mdy = analyze([dates(["11", "01", "2026"].join(sep), ["11", "13", "2026"].join(sep))]);
+    assert.deepEqual([mdy.period.from, mdy.period.to], ["2026-11-01", "2026-11-13"]);
+  }
+});
+
+test("ambiguous or contradictory date order stops, and --date-order resolves ambiguity", () => {
+  assert.throws(() => analyze([dates("01/11/2026", "02/11/2026")]), /--date-order/);
+  assert.throws(() => analyze([dates("13/11/2026", "11/13/2026")]), /date/i);
+  assert.equal(analyze([dates("01/11/2026")], { dateOrder: "dmy" }).period.from, "2026-11-01");
+  assert.equal(analyze([dates("01/11/2026")], { dateOrder: "mdy" }).period.from, "2026-01-11");
+  assert.equal(analyze([dates("05/05/2026")]).period.from, "2026-05-05");
+  assert.equal(run([fx("spike.csv"), "--date-order", "ymd"]).code, 2);
+});
+
+test("--cost-unit overrides cents detection in both directions and the report says why", () => {
+  const plain = tmpCsv("date,amount,currency\n2026-11-01,12345,USD\n");
+  const cents_ = run([plain, "--cost-unit", "cents"]);
+  assert.match(cents_.stdout, /Total: 123\.45 USD/);
+  assert.match(cents_.stdout, /Converted from cents \(--cost-unit cents\)/);
+  const dollars = run([fx("anthropic-cost-report.csv"), "--cost-unit", "dollars", "--json"]);
+  assert.equal(JSON.parse(dollars.stdout).total.cost, 13000.5);
+  assert.equal(run([plain, "--cost-unit", "pence"]).code, 2);
+});
+
+test("a bare total column is not taken as spend", () => {
+  const f = inline("date,model,total_tokens,total\n2026-11-01,m,100,100\n");
+  assert.throws(() => analyze([f]), /no cost column.*--map/s);
 });
