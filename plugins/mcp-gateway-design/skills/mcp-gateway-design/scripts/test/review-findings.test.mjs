@@ -342,3 +342,55 @@ test("a header name and its value passed as separate args don't print the value"
     assertHidden(cfg, JSON.stringify(cfg).includes(PW) ? PW : WORD);
   }
 });
+
+test("a header name ending in a colon still hides the value that follows", () => {
+  for (const cfg of [
+    args("--header", "X-Api-Key:", WORD),
+    args("-H", "Authorization:", WORD),
+    args("--header", "Authorization:", "Bearer", WORD),
+    args(`--header=X-Api-Key: ${WORD}`),
+    args(`--header=X-Api-Key: two ${WORD}`),
+    args("--header=Authorization:", WORD),
+    { command: `srv --header=X-Api-Key: two ${WORD}` },
+  ]) {
+    assertHidden(cfg, WORD);
+  }
+});
+
+test("every word of a secret attached to its name is hidden", () => {
+  for (const a of [`--password=correct ${WORD} horse`, `PASSWORD=correct ${WORD}`, `--api-key=abc ${WORD}`]) {
+    assertHidden(args(a), WORD);
+    assertHidden({ command: "srv", env: { OPTS: a } }, WORD);
+  }
+  const s = describeServer("s", { command: "TOKEN=${TOKEN} srv" }, "c", "file");
+  assert.deepEqual(s.literalSecrets, []);
+});
+
+test("passphrases, access keys and master keys are secrets", () => {
+  for (const name of ["passphrase", "accesskey", "access-key", "masterkey", "master_key"]) {
+    assertHidden(args(`--${name}`, WORD), WORD);
+    assertHidden(args(`--${name}=${WORD}`), WORD);
+    assertHidden({ command: "srv", env: { [name.toUpperCase()]: WORD } }, WORD);
+  }
+});
+
+test("short numeric values under a secret name are hidden", () => {
+  for (const a of ["DB_PASSWORD=48213", "password=48213"]) {
+    assertHidden(args(a), "48213");
+    assertHidden({ command: `srv ${a}` }, "48213");
+  }
+});
+
+test("git refs, image digests and app bundles are not mistaken for secrets", () => {
+  const digest = `ghcr.io/org/server@sha256:${"a1".repeat(32)}`;
+  for (const a of [
+    ["git+https://github.com/org/repo@v1.0.0", "git+ssh://github.com/org/repo@main"],
+    [digest, "/Applications/Foo.app/Contents/MacOS/foo", "DEBUG=true", "PORT=3000"],
+  ]) {
+    const s = describeServer("s", { command: "srv", args: a }, "c", "file");
+    assert.equal(s.target, ["srv", ...a].join(" "));
+    assert.deepEqual(s.literalSecrets, []);
+  }
+  assertHidden(args(`git+https://user:${WORD}@github.com/org/repo@v1.0.0`), WORD);
+  assertHidden(args(`git+https://user:12/${WORD}@main`), WORD);
+});

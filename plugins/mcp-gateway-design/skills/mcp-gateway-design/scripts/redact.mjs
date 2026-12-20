@@ -3,15 +3,19 @@
 
 export const REDACTED = "<redacted>";
 
-const SECRET_SUBSTRING = /(token|secret|passw(or)?d|pwd|api[-_]?key|apikey|auth|credential|private[-_]?key|dsn|session|cookie|bearer)/i;
+const SECRET_SUBSTRING = /(token|secret|passw(or)?d|pwd|api[-_]?key|apikey|auth|credential|private[-_]?key|dsn|session|cookie|bearer|passphrase|access[-_]?key|master[-_]?key)/i;
 const SECRET_WORDS = new Set(["pass", "pw", "pat", "key", "creds", "sid", "pin", "pk", "sk"]);
 const TOKEN_PREFIX =
   /(?<![A-Za-z0-9])(gh[pousr]_|github_pat_|sk-|[sr]k_(live|test)_|xox[abeoprs]-|xapp-|AKIA|ASIA|AIza|ya29\.|eyJ|glpat-|npm_|pypi-|SG\.|whsec_|sbp_|hf_|dop_v1_|shpat_|lin_api_|ntn_)[\w.=-]{6,}/;
 const FLAG = /^--?[A-Za-z][\w-]*$/;
 const HEADER_FLAG = /^(-H|--headers?)$/;
 // `--header Name value`, or `--header=Name value`: the word after a bare name is its value.
-const BARE_NAME = /^[A-Za-z][\w-]*$/;
-const HEADER_FLAG_WITH_NAME = /^(-H|--headers?)=[A-Za-z][\w-]*$/;
+const BARE_NAME = /^[A-Za-z][\w-]*:?$/;
+const HEADER_FLAG_WITH_NAME = /^(-H|--headers?)=[A-Za-z][\w-]*:?$/;
+const ASSIGNED = /^((?:--?)?[A-Za-z_][\w.-]*)=([\s\S]*)$/;
+// A trailing `@ref` on a git install URL. Only a dotted host and an obvious ref qualify.
+const GIT_REF = /^(git\+[a-z]+:\/\/[\w-]+(?:\.[\w-]+)+\/[^@?#]*)(@(?:v?\d+(?:\.\d+)*|main|master|[0-9a-f]{7,40}))$/;
+const IMAGE_DIGEST = /@sha256:[0-9a-f]{64}$/;
 const HEADER = /^([A-Za-z][\w-]*):(\s*)([\s\S]*)$/;
 const PATH_START = /^((~|\.{1,2})?[\\/]|[A-Za-z]:[\\/])/;
 const SCHEME = /[a-z][a-z0-9+.:-]*:\/\//i;
@@ -44,7 +48,7 @@ function looksLikeName(value) {
   if (!/^[\w .+@:/\\^~()-]*$/.test(value)) return false;
   const parts = value.split(/[^A-Za-z0-9]+/).filter(Boolean);
   if (parts.length === 1 && /\d/.test(parts[0]) && parts[0].length > 6) return false;
-  return parts.every((p) => p.length <= 24 && /^(([A-Z]?[a-z]+([A-Z][a-z]{2,})*)\d{0,4}|[vV]?\d{1,5}|[A-Z]{1,5})$/.test(p));
+  return parts.every((p) => p.length <= 24 && /^(MacOS|([A-Z]?[a-z]+([A-Z][a-z]{2,})*)\d{0,4}|[vV]?\d{1,5}|[A-Z]{1,5})$/.test(p));
 }
 
 // `user:password@host` or `user/password@host`, the way DSNs without a scheme write it.
@@ -61,7 +65,7 @@ const PORTS = /^\d+(:\d+)?$|^((\d{1,3}\.){3}\d{1,3}:)?\d{1,5}(:\d{1,5})?(\/(tcp|
 const isPlainForAmbiguousFlag = (v) => PORTS.test(v) || PATH_START.test(v) || PACKAGE_SPEC.test(v);
 
 function atom(word) {
-  const r = residue(word);
+  const r = residue(word).replace(IMAGE_DIGEST, "");
   if (/^(&&|;|--?|\d{1,5}(:\d{1,5})?|true|false)?$/i.test(r)) return shown(word);
   if (r.startsWith("-")) {
     const ok = r.startsWith("--") ? FLAG.test(r) && looksLikeName(r) : /^-[A-Za-z]{1,2}$/.test(r);
@@ -72,6 +76,8 @@ function atom(word) {
 }
 
 function url(value) {
+  const ref = value.match(GIT_REF);
+  if (ref) return wrap("", url(ref[1]), ref[2]);
   const [, scheme, rest] = value.match(/^([a-z][a-z0-9+.:-]*:\/\/)([\s\S]*)$/i);
   const whole = { text: `${scheme}${REDACTED}`, secret: true };
   let secret = false;
@@ -138,6 +144,14 @@ function word(value) {
   if (match && !match[3].startsWith("//") && (match[2] || isSecretName(match[1]))) return header(value);
 
   const spaced = /\s/.test(value);
+  // `--password=two words`: the name covers the whole value, not just its first word.
+  const assigned = spaced && value.match(ASSIGNED);
+  if (assigned && isSecretName(assigned[1]) && !isPure(assigned[2].split(/\s/)[0])) {
+    return wrap(`${assigned[1]}=`, unlessPure(assigned[2]));
+  }
+  const headerFlag = value.match(/^((?:-H|--headers?)=)([\s\S]*)$/);
+  if (spaced && headerFlag) return wrap(headerFlag[1], header(headerFlag[2]));
+
   if (PATH_START.test(value) && !/\s-|=|:\/\//.test(value)) {
     const last = value.split(/\s+/).at(-1);
     if ((!spaced || /[\\/]/.test(last)) && looksLikeName(residue(value))) return shown(value);
@@ -172,7 +186,10 @@ function word(value) {
   }
 
   const pair = value.match(/^([A-Za-z_][\w.-]*=)([\s\S]*)$/);
-  if (pair) return wrap(pair[1], /^(\d{1,5}|true|false)?$/i.test(pair[2]) ? shown(pair[2]) : unlessPure(pair[2]));
+  if (pair) {
+    const plain = /^(true|false)?$/i.test(pair[2]) || (/^\d{1,5}$/.test(pair[2]) && !isSecretName(pair[1]));
+    return wrap(pair[1], plain ? shown(pair[2]) : unlessPure(pair[2]));
+  }
 
   return atom(value);
 }
@@ -196,7 +213,7 @@ function list(words, inShell = false) {
     else if (/^(Bearer|Basic)$/i.test(prev)) out.push(unlessPure(w));
     else out.push(word(w));
     // In an unquoted shell string a header value can span several words.
-    if (inShell && (HEADER_FLAG.test(w) || (/^[\w-]+:$/.test(w) && isSecretName(w)))) hideRest = true;
+    if (inShell && (HEADER_FLAG.test(w) || HEADER_FLAG_WITH_NAME.test(w) || (/^[\w-]+:$/.test(w) && isSecretName(w)))) hideRest = true;
   }
   return out;
 }
