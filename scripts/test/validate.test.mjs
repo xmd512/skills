@@ -49,3 +49,8 @@ test("checkSkill reports missing frontmatter", () => {
   const root = repo("no frontmatter");
   assert.match(checkSkill(join(root, "plugins/demo/skills/demo/SKILL.md"))[0], /missing frontmatter/);
 });
+
+test("the one Claude Code extension key is allowed, other unknown keys are not", () => {
+  assert.deepEqual(validateRepo(repo("---\nname: demo\ndescription: x\ndisable-model-invocation: true\n---\n")), []);
+  assert.ok(validateRepo(repo("---\nname: demo\ndescription: x\nmodel: big\n---\n")).some((e) => e.includes('"model"')));
+});

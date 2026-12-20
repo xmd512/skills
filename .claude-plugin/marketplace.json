@@ -69,6 +69,17 @@
         "billing",
         "csv"
       ]
+    },
+    {
+      "name": "review",
+      "source": "./plugins/review",
+      "description": "/review: review and fix every open PR, work out the merge order, merge what passes and delete the branches.",
+      "category": "workflow",
+      "keywords": [
+        "code-review",
+        "pull-requests",
+        "merge"
+      ]
     }
   ]
 }
