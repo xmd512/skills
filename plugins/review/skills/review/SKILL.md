@@ -89,6 +89,14 @@ A PR that doesn't pass stays open: comment why. Don't merge anything stacked on 
 
 If the harness or GitHub refuses a merge, don't work around it. Finish the reviews and tell the user what to allow.
 
+## GitHub's secondary rate limit
+
+Bursts of comments, replies, issues and merges can get content creation blocked for a while. Parallel subagents share the one limit.
+
+- Leave at least a second between writes; never fire a loop of them.
+- On a 403 mentioning a secondary rate limit: stop writing, wait for `retry-after` (else at least a minute, doubling), then check what already exists before retrying, so nothing is posted twice.
+- Don't route around it through another API or tool: it follows the account.
+
 ## 5. After
 
 Run the default branch's checks once everything is merged, and confirm any deploy. If the repo tracks a board, move the cards.
