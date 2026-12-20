@@ -1,5 +1,5 @@
 {
-  "name": "mcp-gateway-design",
+  "name": "gateway-design",
   "version": "0.1.0",
   "description": "Plan an MCP gateway: inventory the MCP servers and tools in use (secrets redacted), classify tool risk, build a least-privilege auth matrix, define gateway controls and audit logging, and write a read-only-first rollout as a design doc.",
   "author": { "name": "xavier.engineering", "url": "https://xavier.engineering" },
