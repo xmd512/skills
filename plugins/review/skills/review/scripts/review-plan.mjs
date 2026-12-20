@@ -132,6 +132,13 @@ export function mergeOrder(prs, defaultBranch, { only = null, prefer = [] } = {}
 
 const PASSING = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
 
+/** Reviewers whose last verdict asks for changes; a later comment doesn't withdraw it. */
+function changesRequested(reviews) {
+  const verdicts = new Map();
+  for (const r of reviews) if (r.state === "APPROVED" || r.state === "CHANGES_REQUESTED") verdicts.set(r.author?.login ?? r, r.state);
+  return [...verdicts.values()].includes("CHANGES_REQUESTED");
+}
+
 /** May this exact commit be merged? Missing information blocks. */
 export function gate({ pr, defaultBranch, viewer, reviewedSha, unresolvedThreads, importantFindings, testsPassed }) {
   const reasons = [];
@@ -143,8 +150,8 @@ export function gate({ pr, defaultBranch, viewer, reviewedSha, unresolvedThreads
   if (!reviewedSha || pr.headRefOid !== reviewedSha) reasons.push("head changed since the review");
   if (unresolvedThreads !== 0) reasons.push(`${unresolvedThreads ?? "unknown number of"} unresolved review thread(s)`);
   if (importantFindings !== 0) reasons.push(`${importantFindings ?? "unknown number of"} important finding(s)`);
-  if (!Array.isArray(pr.latestReviews)) reasons.push("reviews were not fetched");
-  if (pr.reviewDecision === "CHANGES_REQUESTED" || pr.latestReviews?.some?.((r) => r.state === "CHANGES_REQUESTED")) reasons.push("a reviewer requested changes");
+  if (!Array.isArray(pr.reviews)) reasons.push("reviews were not fetched");
+  if (pr.reviewDecision === "CHANGES_REQUESTED" || changesRequested(pr.reviews ?? [])) reasons.push("a reviewer requested changes");
   if (!Array.isArray(pr.statusCheckRollup)) reasons.push("checks were not fetched");
   for (const c of pr.statusCheckRollup ?? []) {
     const result = c.conclusion || c.state || c.status;
@@ -178,7 +185,8 @@ const isMain = () => {
 if (isMain()) {
   const [command, ...rest] = process.argv.slice(2);
   const valueOf = (flag) => (rest.includes(flag) ? rest[rest.indexOf(flag) + 1] : undefined);
-  const list = (flag) => valueOf(flag)?.split(",").map((s) => Number(s.trim().replace(/^#/, ""))).filter((n) => Number.isInteger(n) && n > 0);
+  // NaN marks an entry that isn't a PR number.
+  const list = (flag) => valueOf(flag)?.split(",").map((s) => (/^#?[1-9]\d*$/.test(s.trim()) ? Number(s.trim().replace("#", "")) : NaN));
 
   if (command === "parse") {
     const split = rest.indexOf("--");
@@ -188,7 +196,7 @@ if (isMain()) {
       fail(e.message, 2);
     }
   } else if (command === "order" && rest[0] && valueOf("--default")) {
-    if (rest.includes("--only") && !list("--only")?.length) fail(USAGE, 2);
+    if (["--only", "--prefer"].some((flag) => rest.includes(flag) && !list(flag)?.every(Number.isInteger))) fail(USAGE, 2);
     console.log(JSON.stringify(mergeOrder(readJson(rest[0]), valueOf("--default"), { only: list("--only") ?? null, prefer: list("--prefer") ?? [] })));
   } else if (command === "gate" && rest[0]) {
     const result = gate(readJson(rest[0]));

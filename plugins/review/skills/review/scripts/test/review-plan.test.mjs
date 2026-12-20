@@ -103,7 +103,7 @@ test("asking for a PR that is not open says so", () => {
 const good = () => ({
   pr: {
     isDraft: false, isCrossRepository: false, author: { login: "me" }, baseRefName: "main", mergeable: "MERGEABLE", headRefOid: "abc",
-    reviewDecision: "", latestReviews: [],
+    reviewDecision: "", reviews: [],
     statusCheckRollup: [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }, { context: "Vercel", state: "SUCCESS" }],
   },
   defaultBranch: "main", viewer: "me", reviewedSha: "abc", unresolvedThreads: 0, importantFindings: 0, testsPassed: "ci",
@@ -127,8 +127,9 @@ for (const [name, change, expected] of [
   ["pending check", (g) => (g.pr.statusCheckRollup[0] = { name: "ci", status: "IN_PROGRESS", conclusion: "" }), /ci/],
   ["failed commit status", (g) => (g.pr.statusCheckRollup[1].state = "FAILURE"), /Vercel/],
   ["changes requested", (g) => (g.pr.reviewDecision = "CHANGES_REQUESTED"), /changes/],
-  ["a reviewer requested changes", (g) => (g.pr.latestReviews = [{ state: "CHANGES_REQUESTED" }]), /changes/],
-  ["reviews never fetched", (g) => delete g.pr.latestReviews, /reviews/],
+  ["a reviewer requested changes", (g) => (g.pr.reviews = [{ author: { login: "a" }, state: "CHANGES_REQUESTED" }]), /changes/],
+  ["a later comment does not withdraw requested changes", (g) => (g.pr.reviews = ["CHANGES_REQUESTED", "COMMENTED"].map((state) => ({ author: { login: "a" }, state }))), /changes/],
+  ["reviews never fetched", (g) => delete g.pr.reviews, /reviews/],
   ["checks never fetched", (g) => delete g.pr.statusCheckRollup, /checks/],
   ["no tests ran anywhere", (g) => (g.testsPassed = null), /tests/],
   ["threads never counted", (g) => delete g.unresolvedThreads, /thread/],
@@ -163,6 +164,20 @@ test("CLI accepts #numbers in --only", () => {
   const r = run(cli, "order", join(dir, "prs.json"), "--default", "main", "--only", "#2");
   assert.deepEqual(JSON.parse(r.stdout).order, [2]);
   assert.equal(run(cli, "order", join(dir, "prs.json"), "--default", "main", "--only", "abc").status, 2);
+});
+
+test("a later approval from the same reviewer withdraws requested changes", () => {
+  const g = good();
+  g.pr.reviews = ["CHANGES_REQUESTED", "APPROVED"].map((state) => ({ author: { login: "a" }, state }));
+  assert.equal(gate(g).ok, true);
+});
+
+test("CLI rejects a list with any entry that is not a PR number", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rp-"));
+  writeFileSync(join(dir, "prs.json"), JSON.stringify([pr(1, "a"), pr(2, "b")]));
+  for (const flag of ["--only", "--prefer"]) {
+    assert.equal(run(cli, "order", join(dir, "prs.json"), "--default", "main", flag, "2,abc").status, 2);
+  }
 });
 
 test("CLI gives a clear error and usage exit code", () => {

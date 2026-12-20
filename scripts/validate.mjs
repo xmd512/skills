@@ -42,7 +42,7 @@ export function checkSkill(file) {
   }
   if (!fm.description) errors.push(`${file}: description is required`);
   else if (fm.description.length > 1024) errors.push(`${file}: description is ${fm.description.length} chars (max 1024)`);
-  for (const key of Object.keys(fm)) if (!SPEC_KEYS.has(key) && !EXTENSION_KEYS.has(key)) errors.push(`${file}: "${key}" is not an Agent Skills spec key (allowed: ${[...SPEC_KEYS].join(", ")})`);
+  for (const key of Object.keys(fm)) if (!SPEC_KEYS.has(key) && !EXTENSION_KEYS.has(key)) errors.push(`${file}: "${key}" is not an Agent Skills spec key (allowed: ${[...SPEC_KEYS, ...EXTENSION_KEYS].join(", ")})`);
   if (fm.compatibility && fm.compatibility.length > 500) errors.push(`${file}: compatibility is over 500 chars`);
   return errors;
 }
