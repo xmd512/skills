@@ -1,7 +1,7 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,9 +11,17 @@ import { createSkill } from "../new-skill.mjs";
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "../new-skill.mjs");
 const README = "# skills\n\n## Skills\n\n| Skill | What it does |\n| --- | --- |\n| [old](plugins/old) | Old thing |\n\n## Principles\n- One\n";
 
+const made = [];
+/** A temp folder outside the repo, removed when the file's tests finish. */
+function tmp() {
+  made.push(mkdtempSync(join(tmpdir(), "skills-new-")));
+  return made.at(-1);
+}
+after(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+
 /** An empty marketplace laid out like this repo. */
 function repo({ readme = README, marketplace } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "skills-new-"));
+  const root = tmp();
   mkdirSync(join(root, ".claude-plugin"));
   mkdirSync(join(root, "plugins"));
   writeFileSync(join(root, ".claude-plugin/marketplace.json"), marketplace ?? `${JSON.stringify({ name: "mp", owner: { name: "o" }, plugins: [] }, null, 2)}\n`);
@@ -124,7 +132,7 @@ test("when the marketplace or README can't be edited safely it leaves them alone
 });
 
 test("must be run from a repo root with a marketplace", () => {
-  const root = mkdtempSync(join(tmpdir(), "skills-new-"));
+  const root = tmp();
   const out = run(root, "tidy-notes");
   assert.notEqual(out.status, 0);
   assert.match(out.stderr, /repo root/);

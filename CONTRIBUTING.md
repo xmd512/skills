@@ -90,7 +90,7 @@ Two cases differ from this table, and both are checked by the validator:
 
 - A skill name is 1-64 characters: lowercase letters, digits and single hyphens, with no hyphen at the start or end. `changelog-check` is valid; `Changelog_Check`, `-check` and `change--log` are not.
 - The same name is used for the plugin folder, the `name` in `plugin.json`, the marketplace entry, the skill folder and the `name` in `SKILL.md`. The validator fails when the first three differ, or when a skill folder and its `SKILL.md` name differ. (In a grouped plugin the skill names differ from the plugin name.)
-- Name it after what it does or reviews, not after a product or a person. Skills here end in the kind of work they do, for example `-review`, `-check` or `-design`.
+- Name it after what it does or reviews, not after a product or a person. Most skills here end in the kind of work they do, for example `-review`, `-check` or `-design`.
 - Name an eval case folder after the behaviour it checks, in kebab-case, for example `no-team-column` or `never-merges`.
 - A name must not be reused or changed once published (rule 12).
 
