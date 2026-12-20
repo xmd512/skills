@@ -1,6 +1,6 @@
 ---
 name: agent-loops
-description: Ticket-to-production delivery loop with four roles (Staff TPM, Staff Engineer, Principal Reviewer, Staff QA Tester). Use whenever asked to plan or break new work into tickets or check a board for duplicates; to act as TPM, engineer, reviewer or QA tester on a ticket or PR; to write a QA or test plan for a PR, CLI, API or web change; to work, triage or "run the loop on" a project board or backlog until done; or to set up board, PR-template and CI automation for GitHub, GitLab, Bitbucket, Azure DevOps, GitHub Projects, Jira, Linear, Trello, ClickUp, Monday or Asana.
+description: Ticket-to-production delivery loop with four roles (Staff TPM, Staff SWE, Principal SWE (Reviewer), Staff QA Tester). Use whenever asked to plan or break new work into tickets or check a board for duplicates; to act as TPM, engineer, reviewer or QA tester on a ticket or PR; to write a QA or test plan for a PR, CLI, API or web change; to work, triage or "run the loop on" a project board or backlog until done; or to set up board, PR-template and CI automation for GitHub, GitLab, Bitbucket, Azure DevOps, GitHub Projects, Jira, Linear, Trello, ClickUp, Monday or Asana.
 license: MIT
 compatibility: Needs git and the code host's CLI or MCP server. The unattended runner needs Claude Code (claude -p). QA works best with Playwright or Claude in Chrome.
 metadata:
@@ -18,21 +18,21 @@ If the repo has no `## Agent loop` section in `CLAUDE.md`/`AGENTS.md`, run [refe
 Loop states: **Backlog → In Progress → Blocked → Done → In Production**. Use the board's own column names, mapped in `.agent-loops.json`.
 
 ## The four phases
-Each phase starts with a fresh context and only a link. **Preferred: dispatch each phase to its subagent** (`staff-tpm`, `staff-engineer`, `principal-reviewer`, `staff-qa-tester`, shipped with this plugin). A subagent starts clean and returns only its link, so your context stays small. Without subagents, `/clear` (or `/compact` mid-ticket) between phases.
+Each phase starts with a fresh context and only a link. **Preferred: dispatch each phase to its subagent** (`staff-tpm`, `staff-swe`, `principal-swe`, `staff-qa-tester`, shipped with this plugin). A subagent starts clean and returns only its link, so your context stays small. Without subagents, `/clear` (or `/compact` mid-ticket) between phases.
 
 ### 1. Staff TPM: tickets first
 1. **Sweep the board before writing anything.** List the open items and look for duplicates, overlapping scope, contradicting decisions and missing dependencies relative to the new work. Resolve them now: comment on the affected tickets, link dependencies, close true duplicates (say which one wins), and list any decision the human must make. Record what you found on the tickets.
 2. Write agent-ready tickets from [references/templates.md](references/templates.md#ticket): context, goal, in and out of scope, **inputs required from the human**, acceptance criteria, definition of done. Add labels from the repo's existing set (never invent labels), the assignee, dependencies, and the Backlog status.
 3. Output: the ticket links. Then clear.
 
-### 2. Staff Engineer: build from the ticket
+### 2. Staff SWE: build from the ticket
 1. Read the whole ticket. If a required input is missing, post the blocked comment from the template, move the card to **Blocked**, and stop.
 2. Plan first (plan mode where available). Move the card to **In Progress**. Branch `<ticket>-<short-slug>`.
 3. **ATDD**: write the acceptance tests for each criterion first, then unit tests for edge cases, then the code. Run the repo's own lint, typecheck and test commands (read them from the repo; don't assume).
 4. Open the PR from the template: title, summary, key changes, risks, where to review first, verification, and `Closes <ticket>`. Assign the responsible person and apply existing labels.
 5. Output: the PR link. Then clear.
 
-### 3. Principal Reviewer: review the code
+### 3. Principal SWE (Reviewer): review the code
 1. Start from the PR link only. Read the ticket it closes.
 2. Review for correctness, security, the acceptance criteria, and the repo's conventions. Post each finding as an inline PR comment.
 3. Fix what's clearly right and push, with a test for each bug. Leave design decisions to the human, in a comment.

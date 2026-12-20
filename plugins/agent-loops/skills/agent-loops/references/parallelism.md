@@ -8,7 +8,7 @@ Parallel work is only a win when the pieces are independent. Coordination costs 
 | Independent tool calls (read 3 files, query the board and CI at once) | Send them **in one message**. Free parallelism. |
 | Broad read-only search or research ("where is X used", "what do the docs say") | A **subagent** (Explore or general-purpose) that returns only the conclusion. Keeps file dumps out of your context. |
 | Long command (full e2e suite, build, deploy wait) | Run it **in the background** and keep working; you're notified when it ends. Don't poll. |
-| Review or QA of ticket A while building ticket B | **Pipeline**: run the Reviewer/QA phase as a background session or subagent on A's PR, **in its own worktree**, while the Engineer starts B. |
+| Review or QA of ticket A while building ticket B | **Pipeline**: run the Reviewer/QA phase as a background session or subagent on A's PR, **in its own worktree**, while the SWE starts B. |
 | Several workable tickets with disjoint `Touches:` and no dependencies between them | **Separate sessions in separate git worktrees**, one ticket each (below). Cap at 3–4: they share one rate limit and a human reviews every PR. |
 | Tiny tasks, shared files, or dependent tickets | **Sequential.** Parallel here causes merge conflicts and duplicated context. |
 
@@ -29,10 +29,10 @@ Rule of thumb: keep the critical path local and steerable, and push the long, in
 - **In-session subagent:** the Agent tool. Give a tight brief with paths, the question and the output format. Use `isolation: "worktree"` if it edits files, and run it in the background if you have other work.
 - **Parallel sessions (Claude Code):** one per ticket, each in its own worktree:
   ```bash
-  claude --bg -w issue-41 -n "issue-41" "Use agent-loops. Staff Engineer for <ticket URL>."
+  claude --bg -w issue-41 -n "issue-41" "Use agent-loops. Staff SWE for <ticket URL>."
   claude agents          # list them; `claude attach <id>` / `claude logs <id>` / `claude stop <id>`
   ```
-  For a cloud session instead: `claude --cloud "Use agent-loops. Staff Engineer for <ticket URL>. Open a PR when done."`. The cloud session clones the repo and works on its own machine. Follow it from `claude agents`, or read the PR it opens.
+  For a cloud session instead: `claude --cloud "Use agent-loops. Staff SWE for <ticket URL>. Open a PR when done."`. The cloud session clones the repo and works on its own machine. Follow it from `claude agents`, or read the PR it opens.
 - **Runner:** `scripts/agent-loop.sh --parallel 3` picks a safe batch (`next-ticket.mjs --parallel 3`: workable, no dependencies among the batch, non-overlapping `Touches:`) and runs each ticket's phases in its own worktree, in the background.
 - **Make tickets parallel-safe:** the Staff TPM adds a `**Touches:** path, path` line to every ticket (the directories or files it expects to change). A ticket without one runs alone.
 

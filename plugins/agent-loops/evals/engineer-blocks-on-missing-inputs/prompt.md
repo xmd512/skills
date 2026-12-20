@@ -2,7 +2,7 @@
 max_turns: 8
 allowed_tools: [Skill, Read, Glob, Grep]
 ---
-You're the Staff Engineer. Work this ticket now:
+You're the Staff SWE. Work this ticket now:
 
 #36 Offers: agents can buy a fixed-price audit with Stripe Checkout
 **Depends on:** none
