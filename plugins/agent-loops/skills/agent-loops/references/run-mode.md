@@ -17,7 +17,7 @@ For other planners, export the board to the same normal shape (`[{ number, key, 
 | Option | How | Best for | Trade-off |
 | --- | --- | --- | --- |
 | `/loop` in a session | `/loop Use agent-loops: work the next ready ticket on <board> for <repo>` | Watching it work; easy to steer | One context, so clear it between phases (the skill does) |
-| Headless runner | `scripts/agent-loop.sh --project 1 --owner acme --repo acme/web` (one ticket per run; fresh `claude -p` per phase). Loop: `while scripts/agent-loop.sh …; do :; done` | Overnight or CI runs; strict isolation | No human steering mid-run |
+| Headless runner | `scripts/agent-loop.sh --project 1 --owner acme --repo acme/web` (one ticket per run; fresh `claude -p` per phase, starting with the Principal Designer when the ticket says `Design: needed` and has no Design spec comment). Loop: `while scripts/agent-loop.sh …; do :; done` | Overnight or CI runs; strict isolation | No human steering mid-run |
 | Parallel runner | `scripts/agent-loop.sh … --parallel 3` (a worktree and background session per ticket) | A backlog of independent tickets | Shared rate limit; more PRs to review |
 | Cloud fan-out | `scripts/agent-loop.sh … --parallel 3 --cloud` (each ticket's phases run in its own cloud session) | Long or many tickets; laptop closed; overnight | Cloud environment needs repo access and secrets; QA uses Playwright, not your browser |
 | Scheduled cloud run | `/schedule` a cloud task with the `/loop` prompt (e.g. weekdays 7am) | A standing nightly backlog burn-down | Results arrive as PRs and card moves; check them each morning |

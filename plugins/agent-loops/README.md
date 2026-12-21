@@ -1,13 +1,14 @@
 # agent-loops
 
-A ticket-to-production delivery loop for coding agents. Point it at a project board and a repo, and it works tickets through four phases until nothing workable is left:
+A ticket-to-production delivery loop for coding agents. Point it at a project board and a repo, and it works tickets through five phases until nothing workable is left:
 
 1. **Staff TPM** sweeps the board for duplicate or conflicting work, then writes agent-ready tickets
-2. **Staff SWE** builds from the ticket with ATDD and opens a PR
-3. **Principal SWE (Reviewer)** reviews the diff, posts comments and fixes clear bugs
-4. **Staff QA Tester** tests the running change (Playwright, Claude in Chrome, the real CLI, real requests) and moves the card to Done
+2. **Principal Designer** writes a design spec on the ticket before any code: flow, every state, mobile-first layout, accessibility and design acceptance criteria. Only for tickets that change something a person sees; optional frames in Figma or Claude Design when one is connected
+3. **Staff SWE** builds from the ticket (and its design spec) with ATDD and opens a PR
+4. **Principal SWE (Reviewer)** reviews the diff, posts comments and fixes clear bugs
+5. **Staff QA Tester** tests the running change (Playwright, Claude in Chrome, the real CLI, real requests), checks it against the design spec, and moves the card to Done
 
-Each phase starts fresh from a ticket or PR link and runs as its own subagent (`staff-tpm`, `staff-swe`, `principal-swe`, `staff-qa-tester`). The ticket, the PR and the board are the only memory. Humans merge; CI moves cards to In Production after the production deploy.
+Each phase starts fresh from a ticket or PR link and runs as its own subagent (`staff-tpm`, `principal-designer`, `staff-swe`, `principal-swe`, `staff-qa-tester`). The ticket, the PR and the board are the only memory. Humans merge; CI moves cards to In Production after the production deploy.
 
 ## Install
 ```bash
@@ -18,6 +19,7 @@ claude plugin install agent-loops@xavier-engineering
 ## Use
 - "Set up agent-loops for this repo": connects your code host (GitHub, GitLab, Bitbucket, Azure DevOps) and planner (GitHub Projects, Jira, Linear, Trello, ClickUp, Monday, Asana), maps the board columns, writes `.agent-loops.json` and offers CI templates.
 - "Plan <new work> as tickets": the Staff TPM phase.
+- "Write the design spec for <ticket>": the Principal Designer phase.
 - "Run agent-loops on <board URL> for <repo>": works tickets until none are workable.
 - Unattended. The scripts are installed with the plugin, not in your repo: ask the skill to run them, or find the path with `find ~/.claude/plugins -name agent-loop.sh`.
   ```bash
@@ -47,25 +49,27 @@ An illustrative run, written by hand to show the format. The board, tickets and 
 
 ```text
 #42  Add CSV export to orders
-TPM ■───> SWE ■───> Reviewer □───> QA □───> Done □
+TPM ■───> Design ■───> SWE □───> Reviewer □───> QA □───> Done □
 ```
 
-`✓ 2/4  #42 SWE opened the PR (6 files, 9 tests)`
+`✓ 2/5  #42 Designer wrote the spec (5 states, 6 criteria)`
+
+`✓ 3/5  #42 SWE opened the PR (6 files, 9 tests)`
 
 PR opened: `<pr url for #57>`
 
-`✓ 3/4  #42 Reviewer approved the diff (2 findings fixed)`
+`✓ 4/5  #42 Reviewer approved the diff (2 findings fixed)`
 
-`✓ 4/4  #42 QA passed the running change (5 checks)`
+`✓ 5/5  #42 QA passed the running change (11 checks)`
 
 QA report posted on #57. Card moved to Done.
 
 ```text
 #43  Show price with tax
-TPM ■───> SWE ■───> Reviewer □───> QA □───> Done □
+TPM ■───> Design ■───> SWE □───> Reviewer □───> QA □───> Done □
 ```
 
-`x 2/4  #43 SWE stopped (1 blocker)`
+`x 2/5  #43 Designer stopped (1 blocker)`
 
 #43 is Blocked: the ticket does not say which tax rate applies.
 
@@ -97,10 +101,10 @@ Next: run `/pr-review` to merge #57
 
 ## What's inside
 - `skills/agent-loops/SKILL.md`: the loop
-- `references/`: setup, QA playbook, templates (ticket, PR, blocked comment, QA report), run mode, parallelism and token efficiency, CLI vs MCP, one file per host and planner
+- `references/`: setup, QA playbook, design playbook, templates (ticket, design spec, PR, blocked comment, QA report), run mode, parallelism and token efficiency, CLI vs MCP, one file per host and planner
 - `scripts/`: `next-ticket.mjs` (picks the next workable ticket or a parallel-safe batch; unit-tested) and `agent-loop.sh` (headless runner)
 - `templates/github-actions/`: Done → In Production on deploy, PR auto-label, PR auto-assign
-- `agents/`: the four phase subagents
+- `agents/`: the five phase subagents
 - `evals/`: `claude plugin eval` cases
 
 ## Guard rails

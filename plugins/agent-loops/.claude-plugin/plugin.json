@@ -1,10 +1,10 @@
 {
   "name": "agent-loops",
-  "version": "0.1.0",
-  "description": "Ticket-to-production delivery loop for coding agents: Staff TPM, Staff SWE, Principal SWE (Reviewer) and Staff QA Tester phases, ATDD, board automation, PR templates and an unattended runner.",
+  "version": "0.2.0",
+  "description": "Ticket-to-production delivery loop for coding agents: Staff TPM, Principal Designer, Staff SWE, Principal SWE (Reviewer) and Staff QA Tester phases, ATDD, board automation, PR templates and an unattended runner.",
   "author": { "name": "xavier.engineering", "url": "https://xavier.engineering" },
   "homepage": "https://xavier.engineering/skills",
   "repository": "https://github.com/xmd512/skills",
   "license": "MIT",
-  "keywords": ["agents", "workflow", "atdd", "kanban", "github-projects", "jira", "linear", "ci"]
+  "keywords": ["agents", "workflow", "atdd", "design", "kanban", "github-projects", "jira", "linear", "ci"]
 }
