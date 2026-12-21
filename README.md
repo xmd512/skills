@@ -30,6 +30,7 @@ The five-minute path and the rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 | [spend-review](plugins/spend-review) | Turn LLM billing exports into spend by team and model, likely waste, and a draft governance policy |
 | [pr-review](plugins/pr-review) | `/pr-review` every open PR: fix findings, work out the merge order, merge what passes, delete branches |
 | [compliance](plugins/compliance) | Seven checklist reviews (not legal advice): privacy policy, terms, accessibility (WCAG 2.2 AA), GDPR, cookie consent, email and AI disclosures, each with file-and-line evidence |
+| [mobile-a11y](plugins/mobile-a11y) | Audit a web page for phones (viewport, zoom, sideways scrolling, touch targets, text size) with measured evidence, and fix it tests first |
 
 ## Principles
 - **Read-only by default.** A skill that writes to or sends data to an outside system asks first and says exactly what it will do.

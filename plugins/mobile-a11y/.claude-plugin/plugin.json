@@ -1,0 +1,10 @@
+{
+  "name": "mobile-a11y",
+  "version": "0.1.0",
+  "description": "Audit any web page for phones (viewport, blocked zoom, sideways scrolling at 320 and 375 px, touch target size, text size, input types, responsive images and CSS, render-blocking scripts, manifest) with a scored, evidence-backed checklist, and fix it in a repo you own, tests first.",
+  "author": { "name": "xavier.engineering", "url": "https://xavier.engineering" },
+  "homepage": "https://xavier.engineering/skills",
+  "repository": "https://github.com/xmd512/skills",
+  "license": "MIT",
+  "keywords": ["mobile", "responsive", "viewport", "touch-targets", "wcag", "reflow", "accessibility", "pwa"]
+}
