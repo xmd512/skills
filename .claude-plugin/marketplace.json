@@ -38,6 +38,33 @@
       ]
     },
     {
+      "name": "mobile-a11y",
+      "source": "./plugins/mobile-a11y",
+      "description": "Audit any web page for phones (viewport, blocked zoom, sideways scrolling at 320 and 375 px, touch target size, text size, input types, responsive images and CSS, render-blocking scripts, manifest) with a scored, evidence-backed checklist, and fix it in a repo you own, tests first.",
+      "category": "web",
+      "keywords": [
+        "mobile",
+        "responsive",
+        "viewport",
+        "touch-targets",
+        "wcag",
+        "reflow",
+        "accessibility",
+        "pwa"
+      ]
+    },
+    {
+      "name": "pr-review",
+      "source": "./plugins/pr-review",
+      "description": "/pr-review: review and fix every open PR, work out the merge order, merge what passes and delete the branches.",
+      "category": "workflow",
+      "keywords": [
+        "code-review",
+        "pull-requests",
+        "merge"
+      ]
+    },
+    {
       "name": "spend-review",
       "source": "./plugins/spend-review",
       "description": "Reads LLM billing and usage CSV exports locally, reports spend by team, model, use case and day, flags likely waste (oversized model tiers, no prompt caching, runaway jobs, errors) and drafts an AI spend governance policy.",
@@ -55,17 +82,6 @@
       ]
     },
     {
-      "name": "pr-review",
-      "source": "./plugins/pr-review",
-      "description": "/pr-review: review and fix every open PR, work out the merge order, merge what passes and delete the branches.",
-      "category": "workflow",
-      "keywords": [
-        "code-review",
-        "pull-requests",
-        "merge"
-      ]
-    },
-    {
       "name": "compliance",
       "source": "./plugins/compliance",
       "description": "Seven read-only checklist reviews: privacy policy versus code, terms of service versus checkout, WCAG 2.2 AA accessibility, GDPR, cookie consent, email rules and AI disclosures. Evidence-backed findings with file and line. Not legal advice.",
@@ -80,22 +96,6 @@
         "cookie-consent",
         "email",
         "ai-disclosure"
-      ]
-    },
-    {
-      "name": "mobile-a11y",
-      "source": "./plugins/mobile-a11y",
-      "description": "Audit any web page for phones (viewport, blocked zoom, sideways scrolling at 320 and 375 px, touch target size, text size, input types, responsive images and CSS, render-blocking scripts, manifest) with a scored, evidence-backed checklist, and fix it in a repo you own, tests first.",
-      "category": "web",
-      "keywords": [
-        "mobile",
-        "responsive",
-        "viewport",
-        "touch-targets",
-        "wcag",
-        "reflow",
-        "accessibility",
-        "pwa"
       ]
     }
   ]
