@@ -13,7 +13,7 @@ Goal: prove the change works **for a real user and a real agent**, or find out h
 | Mobile app | Simulator or emulator plus the platform's UI test runner | Small screens first |
 
 ## Checklist
-1. **Acceptance criteria.** Walk each one literally, in order, and record pass or fail with evidence.
+1. **Acceptance criteria.** Walk each one literally, in order, and record pass or fail with evidence. If the ticket has a **Design spec** comment, walk its design acceptance criteria the same way: each state it names (empty, loading, error, success, long content), at each width it lists. A mismatch with the spec is a bug in scope.
 2. **Inputs.** Empty, whitespace, max length and one past it, unicode, emoji, right-to-left text, pasted rich text, HTML and script-like strings.
 3. **State and navigation.** Refresh, back and forward, deep links, two tabs, a shared or stale link, a session that expired.
 4. **Network.** Slow 3G, offline, a server error, retry. Does the UI say what happened?

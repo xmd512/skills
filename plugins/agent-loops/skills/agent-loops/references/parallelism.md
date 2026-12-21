@@ -10,6 +10,7 @@ Parallel work is only a win when the pieces are independent. Coordination costs 
 | Long command (full e2e suite, build, deploy wait) | Run it **in the background** and keep working; you're notified when it ends. Don't poll. |
 | Review or QA of ticket A while building ticket B | **Pipeline**: run the Reviewer/QA phase as a background session or subagent on A's PR, **in its own worktree**, while the SWE starts B. |
 | Several workable tickets with disjoint `Touches:` and no dependencies between them | **Separate sessions in separate git worktrees**, one ticket each (below). Cap at 3–4: they share one rate limit and a human reviews every PR. |
+| Design for ticket B while ticket A is being built | **Pipeline**: the Principal Designer only reads the repo and writes to the ticket, so it can run in the background for the next `Design: needed` ticket. |
 | Tiny tasks, shared files, or dependent tickets | **Sequential.** Parallel here causes merge conflicts and duplicated context. |
 
 ## Where to run each piece
@@ -42,6 +43,6 @@ Rule of thumb: keep the critical path local and steerable, and push the long, in
 - **Let scripts do deterministic work:** `next-ticket.mjs` picks tickets, `gh … --jq` trims JSON, and CI moves cards. The model shouldn't hand-parse board exports.
 - **Read narrowly:** search before you read, read line ranges rather than whole files, and filter command output (`| tail`, `--jq`, `grep`).
 - **Subagents return conclusions,** with a stated output format and length.
-- **Right-size the model:** a smaller, faster model for mechanical phases (board sweeps, ticket picking, re-running QA checklists); the strongest model for engineering and review. Set it per phase with `--model`.
+- **Right-size the model:** a smaller, faster model for mechanical phases (board sweeps, ticket picking, re-running QA checklists); the strongest model for design, engineering and review. Set it per phase with `--model`.
 - **Budget caps:** `--max-budget-usd` per phase in the runner; `max_tickets` per run.
 - **Don't re-derive:** decisions live on the ticket. Read them; don't rediscover them.

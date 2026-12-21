@@ -8,6 +8,8 @@ Title: `<Area>: <outcome in plain words>` (for example, `Checkout: agents can re
 ```markdown
 **Owner:** Agent (<agent>), with review by <human>
 **Depends on:** #<n>, or none
+**Touches:** <path>, <path>
+**Design:** needed | none
 
 ## Context
 Why this matters, and links to related tickets and docs.
@@ -32,6 +34,48 @@ One or two sentences: what's true when this is done.
 ## Definition of done
 - [ ] Tests (acceptance and unit) pass in CI
 - [ ] Reviewed and QA'd; PR lists changes, risks and where to look first
+```
+
+`Design: needed` when the ticket changes anything a person sees or reads in the product (a page, a component, an email, CLI output); `none` for work with no visible change. The Principal Designer runs only on `needed`. A ticket without the line is the designer's to judge.
+
+## Design spec
+Posted by the Principal Designer as one comment on the ticket, before any code. The heading is matched by the runner, so keep it exactly. Leave out a section that does not apply; never fill one with guesses.
+
+```markdown
+## Design spec
+For <ticket title>. Frames: <link to the design file>, or none (this spec is the source of truth).
+
+### Flow
+1. Where the person starts, each step, and where they end up. One line per step.
+
+### States
+| State | What the person sees |
+| --- | --- |
+| Empty | … |
+| Loading | … |
+| Error | … (what went wrong, and what they can do) |
+| Success | … |
+| Long or unusual content | … (long names, many items, no image) |
+
+### Layout (mobile first)
+- **320 px:** …
+- **768 px:** what changes
+- **1024 px and 1440 px:** what changes
+
+### Reuse
+- Components: `<existing component>` for …; new: `<name>`, because nothing existing fits.
+- Tokens: spacing, colour and type from <where they live>. No new values, or the new ones and why.
+
+### Accessibility
+- Keyboard order and what receives focus after each action; visible focus.
+- Accessible name for each control; how errors and async results are announced.
+- Contrast for any new colour pair; touch targets at least 44 by 44 px; reduced motion.
+
+### Copy
+- Final copy, or `<placeholder: what is needed>` for anything the human must supply (also listed under Inputs required).
+
+### Design acceptance criteria
+- [ ] Observable on the running change, with the state and the width: "At 320 px the table scrolls inside its card and the page does not scroll sideways."
 ```
 
 ## Blocked comment
@@ -82,6 +126,7 @@ Tested <preview URL / build / version> on <date> with <Claude in Chrome | Playwr
 | --- | --- | --- |
 | … | ✅ / ❌ | screenshot, command output, or link |
 
+**Design acceptance criteria:** <n> of <n> met, at <widths> (only when the ticket has a Design spec)
 **Edge cases:** inputs ✅ · navigation ✅ · network ✅ · no-JS ✅ · a11y ✅ · mobile ✅ · CLI exit codes ✅ (only those that apply)
 **Found and fixed:** … (or none) · **New tickets:** #… (or none)
 Verdict: **Ready to merge**, or **Back to engineering** (why).
