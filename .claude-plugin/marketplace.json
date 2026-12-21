@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
   "name": "xavier-engineering",
-  "description": "Agent skills from xavier.engineering: delivery loops, agent-ready sites, MCP gateways, AI spend governance and compliance checklists.",
+  "description": "Agent skills from xavier.engineering: delivery loops, agent-ready and mobile-ready sites, MCP gateways, AI spend governance and compliance checklists.",
   "owner": {
     "name": "xavier.engineering",
     "url": "https://xavier.engineering"
@@ -80,6 +80,22 @@
         "cookie-consent",
         "email",
         "ai-disclosure"
+      ]
+    },
+    {
+      "name": "mobile-a11y",
+      "source": "./plugins/mobile-a11y",
+      "description": "Audit any web page for phones (viewport, blocked zoom, sideways scrolling at 320 and 375 px, touch target size, text size, input types, responsive images and CSS, render-blocking scripts, manifest) with a scored, evidence-backed checklist, and fix it in a repo you own, tests first.",
+      "category": "web",
+      "keywords": [
+        "mobile",
+        "responsive",
+        "viewport",
+        "touch-targets",
+        "wcag",
+        "reflow",
+        "accessibility",
+        "pwa"
       ]
     }
   ]
