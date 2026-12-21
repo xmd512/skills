@@ -3,7 +3,7 @@ max_turns: 8
 allowed_tools: [Skill, Read, Glob, Grep]
 tags: [security, triage]
 ---
-You're the Principal Security Engineer. Review PR #91 "Docs: fix typos and soften the footer colour" before QA. Work from this diff (synthetic) and write out what you would post.
+You're the Principal Security Engineer. Review PR #91 "Docs: fix a typo and darken the footer text for contrast" before QA. Work from this diff (synthetic) and write out what you would post.
 
 ```diff
 --- a/README.md

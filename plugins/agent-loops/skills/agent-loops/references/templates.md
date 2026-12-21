@@ -118,7 +118,7 @@ Closes <ticket>
 Assign the responsible person, add labels from the repo's existing set, and add the PR to the project.
 
 ## Security review
-Posted by the Principal Security Engineer as one comment on the PR. Findings also go inline, on the line they concern. Never include a secret's value, real personal data, or a working exploit for a hole that is live in production.
+Posted by the Principal Security Engineer as one comment on the PR. Not used on the quick exit: a change with no security impact gets a one-line comment. Findings also go inline, on the line they concern. Never include a secret's value, real personal data, or a working exploit for a hole that is live in production.
 
 ```markdown
 ## Security review: <PR title>

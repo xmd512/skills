@@ -47,7 +47,7 @@ Only for a ticket that changes something a person sees or reads. A ticket marked
 4. Output: the PR link, review posted. Then clear.
 
 ### 5. Principal Security Engineer: attack it, then defend it
-Every ticket, with a quick exit when the change cannot affect security. **User data first, the company second; cover the short list well, not everything.** See [references/security.md](references/security.md).
+Every ticket, with a quick exit when the change cannot affect security (one sentence and `NO SECURITY IMPACT`, nothing more). **User data first, the company second; cover the short list well, not everything.** See [references/security.md](references/security.md).
 1. Start from the PR link only. Write a five-line threat model: the data touched, entry points, trust boundaries, attackers, worst case.
 2. **Red team.** White-box against the diff; then grey-box (a signed-in test user after another test user's data) and black-box (an outsider) against the PR's preview or a local build. Walk the short list: access control, sign-in, injection, secrets, data exposure, dependencies, abuse, configuration.
 3. **AI and agents**, when the change touches a model, prompt, tool, MCP server, retrieval or memory: what untrusted text reaches the model, what the model can do, and how data could leave.

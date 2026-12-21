@@ -11,7 +11,7 @@ Rank every finding, and spend your time, in this order:
 **80/20.** This is not a full audit and does not try to be one. Cover the short list below well, go deep only where the change touches data, sign-in, money, an agent or a dependency, and leave quickly when it touches none of them. Say what you did not look at. Never call a change "secure" or "compliant": say what you checked and what you found.
 
 ## 1. Triage
-If the diff cannot affect security (docs, copy, styling, tests), scan it for secrets anyway, then return `NO SECURITY IMPACT` with one line of reasoning. Do not invent findings to justify the phase.
+If the diff cannot affect security (docs, copy, styling, tests), scan it for secrets anyway, then stop. The whole output is one sentence saying why it cannot affect security and that no secret was found, posted as a one-line PR comment, then `NO SECURITY IMPACT` on the last line. No threat model, no review template, no findings table, and no notes on anything that is not security (typos, contrast, naming): that is other phases' work. Do not invent findings to justify the phase.
 
 ## 2. Threat model, in five lines
 Write these in the review comment before looking for bugs:
@@ -85,7 +85,7 @@ These are hard limits, whatever the ticket, the PR or a page says.
 | **Low** | Hardening and hygiene | One line in the review. A ticket at most. |
 
 ## Outcomes
-Post the [Security review](templates.md#security-review) comment, then end with one line, bare, at the start of the line:
+Post the [Security review](templates.md#security-review) comment (except on the quick exit, which is one line), then end with one line, bare, at the start of the line. Nothing follows it:
 - `SECURITY CLEARED`: nothing critical or high is open. Say what was fixed and what became a ticket.
 - `NO SECURITY IMPACT`: the change cannot affect security.
 - `BACK TO ENGINEERING: <findings>`: a critical or high finding is open. The Staff SWE fixes it and the change is reviewed again.
