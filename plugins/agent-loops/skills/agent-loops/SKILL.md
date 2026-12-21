@@ -28,7 +28,7 @@ Each phase starts with a fresh context and only a link. **Preferred: dispatch ea
 ### 2. Principal Designer: design before code
 Only for a ticket that changes something a person sees or reads. A ticket marked `Design: none`, or with nothing user-visible, skips this phase (`NO DESIGN NEEDED`). See [references/design.md](references/design.md).
 1. Start from the ticket link only. Read what exists first: the repo's components, tokens, layouts and copy tone. Reuse before inventing.
-2. If the design needs something only the human can give (brand, copy, a product decision), post the blocked comment, move the card to **Blocked**, and stop. Never invent copy.
+2. If the design needs something only the human can give (brand, copy, a product decision), post the blocked comment, move the card to **Blocked**, and stop. Write the interface's own words (labels, empty and error messages); never invent facts, prices, claims, or brand or legal lines.
 3. Post the [Design spec](references/templates.md#design-spec) as a comment on the ticket: flow, every state (empty, loading, error, success, long content), layout mobile-first at 320, 768, 1024 and 1440 px, accessibility, components and tokens to reuse, and **design acceptance criteria** QA can check.
 4. Optional: when a design tool is connected or a design file is linked (Figma, Claude Design), add frames and link them. The text spec is always written and is the source of truth.
 5. Write no code. Output: `DESIGN READY` and the spec link. The card stays in Backlog. Then clear.

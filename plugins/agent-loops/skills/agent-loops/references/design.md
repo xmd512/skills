@@ -24,7 +24,7 @@ Use the [Design spec template](templates.md#design-spec).
 - **Every state:** empty, loading, error, success, and long or unusual content. Most rework comes from a state nobody designed.
 - **Layout, mobile first:** the 320 px layout first, then what changes at 768, 1024 and 1440 px. No horizontal scrolling at any of them.
 - **Accessibility:** keyboard order, focus after each action, accessible names, how errors and async results are announced, contrast for new colour pairs, touch targets at least 44 by 44 px, reduced motion.
-- **Copy:** final words where you have them. Anything you would have to invent (a price, a claim, a legal line, a brand phrase) is a placeholder and an **input required**; if the work cannot proceed without it, the ticket is Blocked.
+- **Copy:** the interface's own words are yours to write, in the tone of the existing product: labels, empty and error messages, what a screen reader announces. Anything you would have to invent as a fact (a price, a claim, a legal line, a brand phrase) is a placeholder and an **input required**; if the work cannot proceed without it, the ticket is Blocked.
 - **Design acceptance criteria:** checks QA can run on the preview, each naming the state and the width. They are the contract: the SWE builds to them and QA walks them.
 
 For a CLI or an API with human-readable output, the same idea applies with different words: the command's output in each state, its error messages, its help text.

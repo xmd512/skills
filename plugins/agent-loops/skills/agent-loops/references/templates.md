@@ -72,7 +72,7 @@ For <ticket title>. Frames: <link to the design file>, or none (this spec is the
 - Contrast for any new colour pair; touch targets at least 44 by 44 px; reduced motion.
 
 ### Copy
-- Final copy, or `<placeholder: what is needed>` for anything the human must supply (also listed under Inputs required).
+- Labels and messages, written out. `<placeholder: what is needed>` for any fact, price, claim, or brand or legal line the human must supply (also listed under Inputs required).
 
 ### Design acceptance criteria
 - [ ] Observable on the running change, with the state and the width: "At 320 px the table scrolls inside its card and the page does not scroll sideways."
