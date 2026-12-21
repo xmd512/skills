@@ -23,7 +23,7 @@ Goal: prove the change works **for a real user and a real agent**, or find out h
 8. **CLI.** `--help` and `--version`, every documented flag, unknown flags, missing arguments, stdin and pipes, non-TTY output, exit codes (0 on success, non-zero with a clear message on failure), Ctrl-C.
 9. **API / MCP.** Valid and invalid payloads (4xx with useful errors), content types, CORS preflight, idempotency, rate limits, and schema matching the docs.
 10. **As an agent.** Complete the flow using only visible labels, docs and responses. Anything an agent can't discover is a bug.
-11. **Security smoke.** Unauthenticated access, other users' IDs, secrets in responses or logs, open redirects.
+11. **Security smoke.** Unauthenticated access, other users' IDs, secrets in responses or logs, open redirects. The Principal Security Engineer has already reviewed the change; this is a last look at the running build, and anything found goes back to engineering.
 
 ## Outcomes
 - **Bug in scope:** write a failing test that reproduces it (e2e or unit), comment on the PR with the steps and evidence, and send it back to the Staff SWE. The card stays In Progress.

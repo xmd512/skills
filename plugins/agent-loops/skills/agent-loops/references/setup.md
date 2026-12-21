@@ -19,7 +19,7 @@ Ask before each change. Show the command, run it, and verify with a read-only ca
      "maxParallel": 3
    }
    ```
-5. **Write the loop into the repo's agent instructions.** Add a `## Agent loop` section to `CLAUDE.md` (or `AGENTS.md`) with the board link, the five phases, the commands to run (lint, typecheck, test, e2e), the PR template location, and "never merge". Every later session follows it.
+5. **Write the loop into the repo's agent instructions.** Add a `## Agent loop` section to `CLAUDE.md` (or `AGENTS.md`) with the board link, the six phases, the commands to run (lint, typecheck, test, e2e), the PR template location, and "never merge". Every later session follows it.
 6. **Templates.** Offer `.github/pull_request_template.md` and an issue template built from [templates.md](templates.md), if the repo has none.
 7. **CI automation** (GitHub; adapt for other hosts). Offer [../templates/github-actions/](../templates/github-actions/):
    - `in-production.yml` + `in-production.mjs`: Done → In Production after a successful production deploy. Needs the `PROJECT_TOKEN` secret and the repo variables `PROJECT_ID`, `STATUS_FIELD_ID`, `IN_PRODUCTION_OPTION_ID` (and optionally `STATUS_FIELD_NAME` and `DONE_STATUS` for custom boards).
