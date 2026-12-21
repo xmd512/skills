@@ -10,7 +10,7 @@
     {
       "name": "agent-loops",
       "source": "./plugins/agent-loops",
-      "description": "Ticket-to-production loop for coding agents: Staff TPM → Principal Designer → Staff SWE → Principal SWE (Reviewer) → Staff QA Tester, with board automation, PR templates, parallel and cloud runners.",
+      "description": "Ticket-to-production loop for coding agents: Staff TPM → Principal Designer → Staff SWE → Principal SWE (Reviewer) → Principal Security Engineer → Staff QA Tester, with board automation, PR templates, parallel and cloud runners.",
       "category": "workflow",
       "keywords": [
         "agents",

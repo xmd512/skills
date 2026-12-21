@@ -117,6 +117,29 @@ Closes <ticket>
 ```
 Assign the responsible person, add labels from the repo's existing set, and add the PR to the project.
 
+## Security review
+Posted by the Principal Security Engineer as one comment on the PR. Not used on the quick exit: a change with no security impact gets a one-line comment. Findings also go inline, on the line they concern. Never include a secret's value, real personal data, or a working exploit for a hole that is live in production.
+
+```markdown
+## Security review: <PR title>
+Reviewed <commit> on <date>. Views: white-box (diff), grey-box and black-box on <preview URL | local build | not run: why>.
+
+**Threat model**
+- Data: <what, whose, how sensitive>
+- Entry points: <new or changed>
+- Trust boundaries: <crossed>
+- Attackers: <who>
+- Worst case: <the one that matters most>
+
+| # | Severity | Finding | Attack path (who, how, what they get) | Status |
+| --- | --- | --- | --- | --- |
+| 1 | Critical / High / Medium / Low | … | … | Fixed in <sha> / Open / Ticket #… |
+
+**Defences checked:** logging · limits · least privilege · reversible · fails closed (only those that apply, each with what was found)
+**Not looked at:** <what was out of reach or out of scope>, or nothing
+Verdict: **Cleared**, **No security impact**, **Back to engineering** (which findings), or **Blocked** (what a human must do).
+```
+
 ## QA report
 ```markdown
 ## QA report: <PR title>

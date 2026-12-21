@@ -43,6 +43,6 @@ Rule of thumb: keep the critical path local and steerable, and push the long, in
 - **Let scripts do deterministic work:** `next-ticket.mjs` picks tickets, `gh … --jq` trims JSON, and CI moves cards. The model shouldn't hand-parse board exports.
 - **Read narrowly:** search before you read, read line ranges rather than whole files, and filter command output (`| tail`, `--jq`, `grep`).
 - **Subagents return conclusions,** with a stated output format and length.
-- **Right-size the model:** a smaller, faster model for mechanical phases (board sweeps, ticket picking, re-running QA checklists); the strongest model for design, engineering and review. Set it per phase with `--model`.
+- **Right-size the model:** a smaller, faster model for mechanical phases (board sweeps, ticket picking, re-running QA checklists); the strongest model for design, engineering, review and security. Set it per phase with `--model`.
 - **Budget caps:** `--max-budget-usd` per phase in the runner; `max_tickets` per run.
 - **Don't re-derive:** decisions live on the ticket. Read them; don't rediscover them.

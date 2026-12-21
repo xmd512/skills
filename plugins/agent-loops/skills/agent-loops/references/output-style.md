@@ -16,12 +16,14 @@ These lines are matched by the runner and by the session that dispatched the pha
 
 | Line | Printed by | Rule |
 | --- | --- | --- |
-| `BLOCKED: <what is needed>` | Principal Designer, Staff SWE | on the last line |
+| `BLOCKED: <what is needed>` | Principal Designer, Staff SWE, Principal Security Engineer | on the last line |
 | `DESIGN READY` | Principal Designer | on the last line, after the spec link |
 | `NO DESIGN NEEDED` | Principal Designer | on the last line |
 | the PR URL | Staff SWE | alone on the last line; nothing is printed after it |
+| `SECURITY CLEARED` | Principal Security Engineer | on the last line |
+| `NO SECURITY IMPACT` | Principal Security Engineer | on the last line |
 | `QA PASSED` | Staff QA Tester | on its own line |
-| `BACK TO ENGINEERING: <bugs>` | Staff QA Tester | on its own line |
+| `BACK TO ENGINEERING: <bugs>` | Principal Security Engineer, Staff QA Tester | on its own line |
 
 Nothing ever follows one of these lines in the same message: no card and no `Next:` line. If a message a person is watching must also end with one of them, `Next:` goes immediately before it and the machine-read line stays last.
 
@@ -45,28 +47,29 @@ One fenced block, at most 64 columns: a rule line with the skill name set into i
 
 ## Pipeline strip
 
-When a ticket is picked up, print the strip once, in a fenced block: the ticket and its title, then the five phases and Done. `■` marks a phase that is finished, skipped or under way, `□` one that is not. TPM, Design, SWE, Reviewer and QA stand for Staff TPM, Principal Designer, Staff SWE, Principal SWE (Reviewer) and Staff QA Tester. Print it again only if QA sends the ticket back to engineering.
+When a ticket is picked up, print the strip once, in a fenced block: the ticket and its title, then the six phases and Done. `■` marks a phase that is finished, skipped or under way, `□` one that is not. TPM, Design, SWE, Review, Security and QA stand for Staff TPM, Principal Designer, Staff SWE, Principal SWE (Reviewer), Principal Security Engineer and Staff QA Tester. Print it again only if QA sends the ticket back to engineering.
 
 ```text
 <ticket>  <title>
-TPM ■───> Design ■───> SWE □───> Reviewer □───> QA □───> Done □
+TPM ■─> Design ■─> SWE □─> Review □─> Security □─> QA □─> Done □
 ```
 
 ## Progress
 
-One line per phase, printed when the phase finishes and returns, on its own, in a code span: a mark, `n/5`, two spaces, the ticket first so parallel tickets can be told apart, then what the phase did in the past tense with real counts. Relay the link a phase returned as plain text on the next line.
+One line per phase, printed when the phase finishes and returns, on its own, in a code span: a mark, `n/6`, two spaces, the ticket first so parallel tickets can be told apart, then what the phase did in the past tense with real counts. Relay the link a phase returned as plain text on the next line.
 
 ```text
-✓ 1/5  <ticket> TPM wrote the ticket (<n> acceptance criteria)
-✓ 2/5  <ticket> Designer wrote the spec (<n> states, <n> criteria)
-✓ 3/5  <ticket> SWE opened the PR (<n> files, <n> tests)
-✓ 4/5  <ticket> Reviewer approved the diff (<n> findings fixed)
-✓ 5/5  <ticket> QA passed the running change (<n> checks)
+✓ 1/6  <ticket> TPM wrote the ticket (<n> acceptance criteria)
+✓ 2/6  <ticket> Designer wrote the spec (<n> states, <n> criteria)
+✓ 3/6  <ticket> SWE opened the PR (<n> files, <n> tests)
+✓ 4/6  <ticket> Reviewer approved the diff (<n> findings fixed)
+✓ 5/6  <ticket> Security cleared the change (<n> findings fixed)
+✓ 6/6  <ticket> QA passed the running change (<n> checks)
 ```
 
 - `✓` when the phase did its job.
-- `x 3/5  <ticket> SWE stopped (1 blocker)` when a phase ends Blocked, and `! 5/5  <ticket> QA sent it back (<n> should fix)` when QA returns it.
-- When the ticket needs no design, the line still prints, so the numbering holds: `✓ 2/5  <ticket> Design skipped (0 visible changes)`.
+- `x 3/6  <ticket> SWE stopped (1 blocker)` when a phase ends Blocked, and `! 6/6  <ticket> QA sent it back (<n> should fix)` when QA returns it. Security sending it back reads `x 5/6  <ticket> Security sent it back (<n> blocker)`.
+- When the ticket needs no design, the line still prints, so the numbering holds: `✓ 2/6  <ticket> Design skipped (0 visible changes)`. A change with no security impact reads `✓ 5/6  <ticket> Security found no impact (0 findings)`.
 
 A ticket that stops is also reported in plain words on its own line, with the reason unchanged: `<ticket> is Blocked: <what is needed>` or `<ticket> went back to engineering: <bugs>`. A question for the user is plain text on its own lines.
 
