@@ -97,6 +97,18 @@
         "email",
         "ai-disclosure"
       ]
+    },
+    {
+      "name": "roi",
+      "source": "./plugins/roi",
+      "description": "Find the single highest-return thing to do next in a repo: reads the goal, the project's state and any usage numbers, finds what limits the goal most, and returns one recommendation with evidence, what should wait and what it could not see. Read-only.",
+      "category": "workflow",
+      "keywords": [
+        "prioritisation",
+        "roi",
+        "bottleneck",
+        "backlog"
+      ]
     }
   ]
 }
