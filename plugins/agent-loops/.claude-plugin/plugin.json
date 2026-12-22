@@ -1,6 +1,6 @@
 {
   "name": "agent-loops",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Ticket-to-production delivery loop for coding agents: Staff TPM, Principal Designer, Staff SWE, Principal SWE (Reviewer), Principal Security Engineer and Staff QA Tester phases, ATDD, board automation, PR templates and an unattended runner.",
   "author": { "name": "xavier.engineering", "url": "https://xavier.engineering" },
   "homepage": "https://xavier.engineering/skills",

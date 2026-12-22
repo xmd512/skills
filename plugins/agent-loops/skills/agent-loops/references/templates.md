@@ -95,7 +95,7 @@ Board sweep for <new work>: this overlaps with #<n> (<how>). Proposal: <merge in
 - Commits: Conventional Commits, `type(scope): summary` (`feat`, `fix`, `docs`, `test`, `refactor`, `ci`, `chore`), with the body explaining why
 
 ## Pull request
-Title: Conventional Commits style, about the outcome: `feat(checkout): agents can request a quote`
+Title: the repo's own title convention if it documents one; otherwise Conventional Commits style, about the outcome: `feat(checkout): agents can request a quote`. The ticket's `<Area>: <outcome>` title is for the board: don't carry it into the PR title.
 
 ```markdown
 ## Summary
