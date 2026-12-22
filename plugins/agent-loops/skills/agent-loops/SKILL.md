@@ -5,7 +5,7 @@ license: MIT
 compatibility: Needs git and the code host's CLI or MCP server. The unattended runner needs Claude Code (claude -p). QA works best with Playwright or Claude in Chrome.
 metadata:
   author: xavier.engineering
-  version: "0.3.0"
+  version: "0.3.1"
 ---
 
 # agent-loops
@@ -37,7 +37,7 @@ Only for a ticket that changes something a person sees or reads. A ticket marked
 1. Read the whole ticket, and its Design spec comment if it has one: the design acceptance criteria are part of the work. If a required input is missing, or a `Design: needed` ticket has no spec, post the blocked comment from the template, move the card to **Blocked**, and stop.
 2. Plan first (plan mode where available). Move the card to **In Progress**. Branch `<ticket>-<short-slug>`.
 3. **ATDD**: write the acceptance tests for each criterion first, then unit tests for edge cases, then the code. Run the repo's own lint, typecheck and test commands (read them from the repo; don't assume).
-4. Open the PR from the template: title, summary, key changes, risks, where to review first, verification, and `Closes <ticket>`. Assign the responsible person and apply existing labels.
+4. Open the PR from the template: a title in the repo's convention (Conventional Commits, `type(scope): outcome`, when it has none; never the ticket's `<Area>:` form), summary, key changes, risks, where to review first, verification, and `Closes <ticket>`. Assign the responsible person and apply existing labels.
 5. Output: the PR link. Then clear.
 
 ### 4. Principal SWE (Reviewer): review the code
