@@ -1,4 +1,4 @@
-# review
+# pr-review
 
 `/pr-review` reviews pull requests, fixes what it finds, merges what passes and deletes the branches.
 
