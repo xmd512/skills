@@ -31,6 +31,7 @@ The five-minute path and the rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 | [pr-review](plugins/pr-review) | `/pr-review` every open PR: fix findings, work out the merge order, merge what passes, delete branches |
 | [spend-review](plugins/spend-review) | Turn LLM billing exports into spend by team and model, likely waste, and a draft governance policy |
 | [compliance](plugins/compliance) | Seven checklist reviews (not legal advice): privacy policy, terms, accessibility (WCAG 2.2 AA), GDPR, cookie consent, email and AI disclosures, each with file-and-line evidence |
+| [roi](plugins/roi) | Ask "what's the highest ROI thing I can do next?": it finds what limits the project most and gives one pick with evidence, what should wait and what it could not see |
 
 ## Principles
 - **Read-only by default.** A skill that writes to or sends data to an outside system asks first and says exactly what it will do.

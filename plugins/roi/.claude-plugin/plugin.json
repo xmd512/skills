@@ -1,0 +1,20 @@
+{
+  "name": "roi",
+  "version": "0.1.0",
+  "description": "Find the single highest-return thing to do next in a repo: reads the goal, the project's state and any usage numbers, finds what limits the goal most, and returns one recommendation with evidence, what should wait and what it could not see. Read-only.",
+  "author": {
+    "name": "xavier.engineering",
+    "url": "https://xavier.engineering"
+  },
+  "homepage": "https://xavier.engineering/skills",
+  "repository": "https://github.com/xmd512/skills",
+  "license": "MIT",
+  "keywords": [
+    "prioritisation",
+    "roi",
+    "next-step",
+    "bottleneck",
+    "planning",
+    "backlog"
+  ]
+}
